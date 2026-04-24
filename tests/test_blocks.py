@@ -142,41 +142,167 @@ class TestCombineBlock:
 class TestAgentBlockConfig:
     """Test AgentBlock configuration and serialisation — no API call needed."""
 
+    def _msgs(self, n=20):
+        return [make_message("user", f"m{i}", "b") for i in range(n)]
+
     def test_defaults(self):
         b = AgentBlock()
         assert b.endpoint_url == "http://localhost:1234/v1"
-        assert b.context_policy == "all"
-        assert b.context_n == 10
+        assert b.input_n == 0
+        assert b.output_n == 0
 
-    def test_context_policy_all(self):
+    def test_trim_input_zero_means_all(self):
         b = AgentBlock()
-        b.context_policy = "all"
-        msgs = [make_message("user", f"m{i}", "b") for i in range(20)]
-        result = b._apply_context_policy(msgs)
+        b.input_n = 0
+        result = b._trim_input(self._msgs(20))
         assert len(result) == 20
 
-    def test_context_policy_last_n(self):
+    def test_trim_input_last_n(self):
         b = AgentBlock()
-        b.context_policy = "last_n"
-        b.context_n = 5
-        msgs = [make_message("user", f"m{i}", "b") for i in range(20)]
-        result = b._apply_context_policy(msgs)
+        b.input_n = 5
+        result = b._trim_input(self._msgs(20))
         assert len(result) == 5
         assert result[0].content == "m15"
+
+    def test_trim_output_zero_means_all(self):
+        b = AgentBlock()
+        b.output_n = 0
+        result = b._trim_output(self._msgs(20))
+        assert len(result) == 20
+
+    def test_trim_output_last_n(self):
+        b = AgentBlock()
+        b.output_n = 3
+        result = b._trim_output(self._msgs(20))
+        assert len(result) == 3
+        assert result[0].content == "m17"
 
     def test_serialise_round_trip(self):
         b = AgentBlock(name="My Agent")
         b.system_prompt = "Be concise."
-        b.context_policy = "last_n"
-        b.context_n = 7
+        b.input_n = 4
+        b.output_n = 2
         b.model_name = "llama-3"
         d = b.to_dict()
         b2 = AgentBlock.from_dict(d)
         assert b2.block_id == b.block_id
         assert b2.system_prompt == "Be concise."
-        assert b2.context_policy == "last_n"
-        assert b2.context_n == 7
+        assert b2.input_n == 4
+        assert b2.output_n == 2
         assert b2.model_name == "llama-3"
+
+    def test_migrate_legacy_context_policy_last_n(self):
+        """Old saves with context_policy='last_n' should map to input_n."""
+        b = AgentBlock()
+        b._extra_from_dict({"context_policy": "last_n", "context_n": 7})
+        assert b.input_n == 7
+        assert b.output_n == 0
+
+    def test_migrate_legacy_context_policy_all(self):
+        """Old saves with context_policy='all' should map to input_n=0."""
+        b = AgentBlock()
+        b._extra_from_dict({"context_policy": "all", "context_n": 10})
+        assert b.input_n == 0
+
+
+class TestAgentBlockRun:
+    """Test AgentBlock.run() with a mocked OpenAI client."""
+
+    def _make_block(self, input_n=0, output_n=0):
+        b = AgentBlock()
+        b.input_n = input_n
+        b.output_n = output_n
+        return b
+
+    def _mock_openai(self, monkeypatch, reply="reply"):
+        import types
+
+        class FakeChoice:
+            message = types.SimpleNamespace(content=reply)
+
+        class FakeResponse:
+            choices = [FakeChoice()]
+
+        class FakeClient:
+            def __init__(self, **kw): pass
+            class chat:
+                class completions:
+                    @staticmethod
+                    def create(**kw): return FakeResponse()
+
+        monkeypatch.setattr("harness_core.blocks.agent_block.AgentBlock.run",
+                            AgentBlock.run)
+        import sys
+        fake_openai = types.ModuleType("openai")
+        fake_openai.OpenAI = FakeClient
+        monkeypatch.setitem(sys.modules, "openai", fake_openai)
+        return FakeClient
+
+    def _run(self, b, msgs, monkeypatch):
+        import types, sys
+        reply_content = "reply"
+
+        class FakeChoice:
+            message = types.SimpleNamespace(content=reply_content)
+
+        class FakeResponse:
+            choices = [FakeChoice()]
+
+        class FakeCompletions:
+            def create(self, **kw):
+                return FakeResponse()
+
+        class FakeChat:
+            completions = FakeCompletions()
+
+        class FakeClient:
+            def __init__(self, **kw): pass
+            chat = FakeChat()
+
+        fake_openai = types.ModuleType("openai")
+        fake_openai.OpenAI = FakeClient
+        monkeypatch.setitem(sys.modules, "openai", fake_openai)
+
+        inputs = {b.input_nodes[0].node_id: msgs}
+        return b.run(inputs)
+
+    def _msgs(self, n):
+        return [make_message("user", f"m{i}", "src") for i in range(n)]
+
+    def test_no_limits_all_pass_through(self, monkeypatch):
+        b = self._make_block(input_n=0, output_n=0)
+        msgs = self._msgs(5)
+        out = self._run(b, msgs, monkeypatch)
+        result = out[b.output_nodes[0].node_id]
+        # all 5 originals + 1 reply
+        assert len(result) == 6
+        assert result[-1].role == "assistant"
+
+    def test_input_limited(self, monkeypatch):
+        """LLM receives only last 2 messages, but full list + reply is emitted."""
+        b = self._make_block(input_n=2, output_n=0)
+        msgs = self._msgs(5)
+        out = self._run(b, msgs, monkeypatch)
+        result = out[b.output_nodes[0].node_id]
+        assert len(result) == 6  # 5 originals + reply
+
+    def test_output_limited(self, monkeypatch):
+        """Only the last 1 message (the reply) is emitted downstream."""
+        b = self._make_block(input_n=0, output_n=1)
+        msgs = self._msgs(5)
+        out = self._run(b, msgs, monkeypatch)
+        result = out[b.output_nodes[0].node_id]
+        assert len(result) == 1
+        assert result[0].role == "assistant"
+
+    def test_both_limited(self, monkeypatch):
+        """input trimmed to 2 for LLM, output trimmed to 1 downstream."""
+        b = self._make_block(input_n=2, output_n=1)
+        msgs = self._msgs(5)
+        out = self._run(b, msgs, monkeypatch)
+        result = out[b.output_nodes[0].node_id]
+        assert len(result) == 1
+        assert result[0].role == "assistant"
 
 
 class TestConnectorPipe:

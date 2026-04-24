@@ -156,26 +156,27 @@ class BlockEditorPanel(QWidget):
         sp_edit.textChanged.connect(lambda: setattr(b, "system_prompt", sp_edit.toPlainText()))
         form.addRow(sp_label, sp_edit)
 
-        # Context policy
-        policy_combo = QComboBox()
-        policy_combo.addItems(["all", "last_n"])
-        policy_combo.setCurrentText(b.context_policy)
-        policy_combo.setStyleSheet(self._input_style())
+        # Input message limit
+        input_spin = QSpinBox()
+        input_spin.setRange(0, 500)
+        input_spin.setValue(b.input_n)
+        input_spin.setSuffix(" msgs")
+        input_spin.setSpecialValueText("all")
+        input_spin.setToolTip("Messages sent to the LLM (0 = all)")
+        input_spin.setStyleSheet(self._input_style())
+        input_spin.valueChanged.connect(lambda v: setattr(b, "input_n", v))
+        form.addRow(self._label("Input Limit"), input_spin)
 
-        ctx_n_spin = QSpinBox()
-        ctx_n_spin.setRange(1, 500)
-        ctx_n_spin.setValue(b.context_n)
-        ctx_n_spin.setEnabled(b.context_policy == "last_n")
-        ctx_n_spin.setStyleSheet(self._input_style())
-        ctx_n_spin.valueChanged.connect(lambda v: setattr(b, "context_n", v))
-
-        def on_policy_change(v):
-            setattr(b, "context_policy", v)
-            ctx_n_spin.setEnabled(v == "last_n")
-        policy_combo.currentTextChanged.connect(on_policy_change)
-
-        form.addRow(self._label("Context"), policy_combo)
-        form.addRow(self._label("Last N"), ctx_n_spin)
+        # Output message limit
+        output_spin = QSpinBox()
+        output_spin.setRange(0, 500)
+        output_spin.setValue(b.output_n)
+        output_spin.setSuffix(" msgs")
+        output_spin.setSpecialValueText("all")
+        output_spin.setToolTip("Messages emitted downstream (0 = all)")
+        output_spin.setStyleSheet(self._input_style())
+        output_spin.valueChanged.connect(lambda v: setattr(b, "output_n", v))
+        form.addRow(self._label("Output Limit"), output_spin)
 
     def _user_input_fields(self, b, form: QFormLayout) -> None:
         ut_label = self._label("User Text")

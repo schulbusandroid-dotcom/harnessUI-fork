@@ -6,12 +6,13 @@ appends the assistant's reply as a new Message.
 
 Configuration fields (all editable in the UI)
 ----------------------------------------------
-endpoint_url    : LM Studio server URL  e.g. "http://localhost:1234/v1"
-model_name      : model string shown in LM Studio
-system_prompt   : injected as the first system message every call
-context_policy  : "all"    — send every message in the list
-                  "last_n" — send only the most recent context_n messages
-context_n       : number of messages kept when policy is "last_n"
+endpoint_url  : LM Studio server URL  e.g. "http://localhost:1234/v1"
+model_name    : model string shown in LM Studio
+system_prompt : injected as the first system message every call
+input_n       : number of messages from the tail of the input list sent to
+                the LLM; 0 means send all
+output_n      : number of messages from the tail of the result list emitted
+                downstream; 0 means emit all
 """
 
 from __future__ import annotations
@@ -34,19 +35,21 @@ class AgentBlock(BaseBlock):
         # Agent identity
         self.system_prompt: str = "You are a helpful assistant."
 
-        # Context window policy
-        self.context_policy: str = "all"   # "all" | "last_n"
-        self.context_n: int = 10
+        # Message limits (0 = no limit)
+        self.input_n: int = 0
+        self.output_n: int = 0
 
     # ------------------------------------------------------------------
-    # Context trimming
+    # Message trimming
     # ------------------------------------------------------------------
 
-    def _apply_context_policy(self, messages: list[Message]) -> list[Message]:
-        """Return the subset of messages to send based on the configured policy."""
-        if self.context_policy == "last_n":
-            return messages[-self.context_n:]
-        return messages   # "all"
+    def _trim_input(self, messages: list[Message]) -> list[Message]:
+        """Return the tail of messages that the LLM will receive."""
+        return messages[-self.input_n:] if self.input_n > 0 else messages
+
+    def _trim_output(self, messages: list[Message]) -> list[Message]:
+        """Return the tail of messages that will be emitted downstream."""
+        return messages[-self.output_n:] if self.output_n > 0 else messages
 
     # ------------------------------------------------------------------
     # Execution
@@ -62,7 +65,7 @@ class AgentBlock(BaseBlock):
             ) from exc
 
         raw_messages: list[Message] = inputs.get(self.input_nodes[0].node_id, [])
-        context = self._apply_context_policy(raw_messages)
+        context = self._trim_input(raw_messages)
 
         # Build the API payload
         api_messages = [{"role": "system", "content": self.system_prompt}]
@@ -87,8 +90,8 @@ class AgentBlock(BaseBlock):
             source_block=self.block_id,
         )
 
-        # Pass original messages through plus the new reply
-        return {self.output_nodes[0].node_id: raw_messages + [reply]}
+        result = raw_messages + [reply]
+        return {self.output_nodes[0].node_id: self._trim_output(result)}
 
     # ------------------------------------------------------------------
     # Serialisation extras
@@ -99,13 +102,16 @@ class AgentBlock(BaseBlock):
             "endpoint_url": self.endpoint_url,
             "model_name": self.model_name,
             "system_prompt": self.system_prompt,
-            "context_policy": self.context_policy,
-            "context_n": self.context_n,
+            "input_n": self.input_n,
+            "output_n": self.output_n,
         }
 
     def _extra_from_dict(self, data: dict) -> None:
         self.endpoint_url = data.get("endpoint_url", "http://localhost:1234/v1")
         self.model_name = data.get("model_name", "local-model")
         self.system_prompt = data.get("system_prompt", "You are a helpful assistant.")
-        self.context_policy = data.get("context_policy", "all")
-        self.context_n = data.get("context_n", 10)
+        # Migrate legacy context_policy/context_n fields
+        legacy_n = data.get("context_n", 0)
+        legacy_policy = data.get("context_policy", "all")
+        self.input_n = data.get("input_n", legacy_n if legacy_policy == "last_n" else 0)
+        self.output_n = data.get("output_n", 0)
