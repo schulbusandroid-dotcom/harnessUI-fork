@@ -49,9 +49,10 @@ class RunThread(QThread):
         The UI should show a dialog with the message and reset to idle.
     """
 
-    status_changed = pyqtSignal(str, str, str)   # block_id, status, error
-    run_finished   = pyqtSignal(bool)             # success
-    run_error      = pyqtSignal(str)              # error message
+    status_changed  = pyqtSignal(str, str, str)       # block_id, status, error
+    run_finished    = pyqtSignal(bool)                # success
+    run_error       = pyqtSignal(str)                 # error message
+    display_updated = pyqtSignal(str, str, object, bool)  # block_id, name, messages, show_full_json
 
     def __init__(self, runner: PipelineRunner, parent=None):
         super().__init__(parent)
@@ -60,7 +61,8 @@ class RunThread(QThread):
         # This is set here rather than in MainWindow so the thread
         # owns the wiring and there is no risk of calling Qt from
         # a lambda that outlives the thread.
-        self._runner.on_status = self._on_status_callback
+        self._runner.on_status  = self._on_status_callback
+        self._runner.on_display = self._on_display_callback
 
     # ------------------------------------------------------------------
     # Thread entry point
@@ -86,8 +88,15 @@ class RunThread(QThread):
         status: str,
         error: str | None,
     ) -> None:
-        """
-        Called by the runner (in the background thread) on every status change.
-        Emits status_changed signal, which Qt will deliver safely to the main thread.
-        """
+        """Called by the runner in the background thread on every status change."""
         self.status_changed.emit(block_id, status, error or "")
+
+    def _on_display_callback(
+        self,
+        block_id: str,
+        name: str,
+        messages: list,
+        show_full_json: bool,
+    ) -> None:
+        """Called by the runner after a display block executes successfully."""
+        self.display_updated.emit(block_id, name, messages, show_full_json)

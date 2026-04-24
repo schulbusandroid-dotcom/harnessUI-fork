@@ -40,7 +40,8 @@ from harness_core.graph import topological_sort, validate_pipeline
 from harness_core.task_manager import TaskManager
 
 
-StatusCallback = Callable[[str, str, str | None], None]
+StatusCallback   = Callable[[str, str, str | None], None]
+DisplayCallback  = Callable[[str, str, list, bool], None]
 
 
 class RunnerError(Exception):
@@ -58,6 +59,8 @@ class PipelineRunner:
     retry_delay     : seconds between retry attempts (default 1.0)
     stop_on_failure : abort and skip remaining blocks on first failure
     on_status       : callback(block_id, status, error) fired on every change
+    on_display      : callback(block_id, name, messages, show_full_json) fired
+                      after each display block executes successfully
     task_manager    : optional TaskManager; auto-created if not provided
     stop_event      : threading.Event; set this to request a clean stop
     resume          : if True, blocks already "done" in task_manager are skipped
@@ -70,6 +73,7 @@ class PipelineRunner:
         retry_delay: float = 1.0,
         stop_on_failure: bool = True,
         on_status: StatusCallback | None = None,
+        on_display: DisplayCallback | None = None,
         task_manager: TaskManager | None = None,
         stop_event: threading.Event | None = None,
         resume: bool = False,
@@ -79,6 +83,7 @@ class PipelineRunner:
         self.retry_delay     = retry_delay
         self.stop_on_failure = stop_on_failure
         self.on_status       = on_status
+        self.on_display      = on_display
         self.stop_event      = stop_event
         self.resume          = resume
 
@@ -155,6 +160,13 @@ class PipelineRunner:
 
             if success:
                 self._distribute_outputs(block)
+                if block.BLOCK_TYPE == "display" and self.on_display:
+                    self.on_display(
+                        block.block_id,
+                        block.name,
+                        getattr(block, "last_received", []),
+                        getattr(block, "show_full_json", False),
+                    )
             else:
                 failed_blocks.add(block_id)
                 if self.stop_on_failure:

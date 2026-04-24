@@ -23,6 +23,7 @@ from harness_core.blocks.agent_block import AgentBlock
 from harness_core.blocks.user_input_block import UserInputBlock
 from harness_core.blocks.splitter_block import SplitterBlock
 from harness_core.blocks.combine_block import CombineBlock
+from harness_core.blocks.display_block import DisplayBlock
 
 # Registry dict: type_string -> class
 _REGISTRY: dict[str, Type[BaseBlock]] = {}
@@ -61,3 +62,4 @@ register(AgentBlock)
 register(UserInputBlock)
 register(SplitterBlock)
 register(CombineBlock)
+register(DisplayBlock)
