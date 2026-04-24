@@ -50,6 +50,7 @@ DisplayCallback       = Callable[[str, str, list, bool], None]
 InputRequiredCallback = Callable[[str, str], str]
 PauseCallback         = Callable[[str, str], None]
 LoopIterationCallback = Callable[[str, int, int], None]   # (block_id, iteration, max)
+StepGateCallback      = Callable[[str, str], None]        # (block_id, block_name) — blocks until allowed
 
 
 class RunnerError(Exception):
@@ -103,6 +104,7 @@ class PipelineRunner:
         self.on_loop_iteration = on_loop_iteration
         self.stop_event        = stop_event if stop_event is not None else threading.Event()
         self.resume            = resume
+        self.step_gate: StepGateCallback | None = None
 
         self.task_manager = task_manager or TaskManager(
             pipeline_id=pipeline.pipeline_id,
@@ -373,6 +375,12 @@ class PipelineRunner:
     # ------------------------------------------------------------------
 
     def _run_block_with_retries(self, block: BaseBlock) -> bool:
+        if self.step_gate:
+            self.step_gate(block.block_id, block.name)
+            if self.stop_event.is_set():
+                self._set_status(block.block_id, "skipped")
+                return False
+
         from harness_core.blocks.user_input_block import UserInputBlock
         if (
             isinstance(block, UserInputBlock)
