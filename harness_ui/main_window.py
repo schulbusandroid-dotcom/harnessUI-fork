@@ -406,6 +406,11 @@ class MainWindow(QMainWindow):
             # Show resume button if any block is still incomplete
             self._check_resume_available()
 
+        # Persist updated execution counts without prompting the user
+        if store.exists(self._pipeline.pipeline_id):
+            self.scene.sync_positions()
+            store.save(self._pipeline)
+
         self._run_thread = None
         self._stop_event = None
 
