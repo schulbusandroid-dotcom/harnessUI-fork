@@ -1,0 +1,8 @@
+{
+  "endpoint_url": "http://localhost:1234",
+  "model_name": "local-model",
+  "max_retries": 3,
+  "retry_delay": 1.0,
+  "stop_on_failure": true,
+  "theme": "dark"
+}

@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "agent-harness"
+version = "0.1.0"
+description = "A visual pipeline builder for LLM agent workflows"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+keywords = ["llm", "agent", "pipeline", "PyQt6", "lm-studio"]
+dependencies = [
+    "PyQt6>=6.6.0",
+    "openai>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[project.scripts]
+agent-harness = "main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["harness_core*", "harness_ui*", "harness_data*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+# Explicitly exclude the manual smoke-test scripts at the root
+
+[tool.coverage.run]
+source = ["harness_core", "harness_data"]
+omit = ["tests/*", "harness_ui/*"]

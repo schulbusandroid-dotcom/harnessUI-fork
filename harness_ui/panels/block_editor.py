@@ -1,0 +1,308 @@
+"""
+ui/panels/block_editor.py — Form panel for editing a selected block's properties.
+
+Shown in the left dock when a block is selected on the canvas.
+Fields are generated based on block type; changes write directly back to
+the core block object — no "Apply" button needed.
+
+Supported block types and their fields
+---------------------------------------
+  All blocks    : name
+  agent         : endpoint_url, model_name, system_prompt,
+                  context_policy (dropdown), context_n (spin, conditional)
+  user_input    : user_text (multi-line)
+  splitter      : output node count (+ / − buttons)
+  combine       : input node count (+ / − buttons)
+"""
+
+from __future__ import annotations
+from PyQt6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QFormLayout,
+    QLabel, QLineEdit, QTextEdit, QSpinBox,
+    QComboBox, QPushButton, QFrame, QSizePolicy, QScrollArea,
+)
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
+
+from harness_core.blocks.base_block import BaseBlock
+
+
+class BlockEditorPanel(QWidget):
+    """
+    Dynamically generated property editor for the selected block.
+
+    load_block(block, scene) populates the form.
+    clear() resets to the empty placeholder state.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._block: BaseBlock | None = None
+        self._scene = None
+        self._setup_shell()
+
+    # ------------------------------------------------------------------
+    # Shell layout (permanent wrapper)
+    # ------------------------------------------------------------------
+
+    def _setup_shell(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        # Scrollable inner area
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setStyleSheet(
+            "QScrollArea { border: none; background: transparent; }"
+        )
+        outer.addWidget(self._scroll)
+
+        self._inner = QWidget()
+        self._inner.setStyleSheet("background: #1e1e2e;")
+        self._inner_layout = QVBoxLayout(self._inner)
+        self._inner_layout.setContentsMargins(10, 10, 10, 10)
+        self._inner_layout.setSpacing(8)
+        self._scroll.setWidget(self._inner)
+
+        # Default placeholder
+        lbl = QLabel("Select a block\nto edit its properties.")
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl.setStyleSheet("color: #555566; font-size: 9pt;")
+        self._inner_layout.addWidget(lbl)
+        self._inner_layout.addStretch()
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    def load_block(self, block: BaseBlock, scene=None) -> None:
+        """Populate the form from block."""
+        self._block = block
+        self._scene = scene
+        self._rebuild()
+
+    def clear(self) -> None:
+        """Reset to the empty placeholder state."""
+        self._block = None
+        self._scene = None
+        self._clear_inner()
+        lbl = QLabel("Select a block\nto edit its properties.")
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lbl.setStyleSheet("color: #555566; font-size: 9pt;")
+        self._inner_layout.addWidget(lbl)
+        self._inner_layout.addStretch()
+
+    # ------------------------------------------------------------------
+    # Form construction
+    # ------------------------------------------------------------------
+
+    def _rebuild(self) -> None:
+        self._clear_inner()
+        b = self._block
+        if b is None:
+            return
+
+        # ── Header ────────────────────────────────────────────────────
+        header = QLabel(b.BLOCK_TYPE.upper())
+        header.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        header.setStyleSheet("color: #666677; letter-spacing: 1px;")
+        self._inner_layout.addWidget(header)
+
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("color: #333344;")
+        self._inner_layout.addWidget(sep)
+
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        form.setSpacing(6)
+        self._inner_layout.addLayout(form)
+
+        # ── Name (all block types) ─────────────────────────────────
+        name_edit = self._line_edit(b.name)
+        name_edit.textChanged.connect(lambda v: setattr(b, "name", v))
+        form.addRow(self._label("Name"), name_edit)
+
+        # ── Type-specific fields ───────────────────────────────────
+        if b.BLOCK_TYPE == "agent":
+            self._agent_fields(b, form)
+        elif b.BLOCK_TYPE == "user_input":
+            self._user_input_fields(b, form)
+        elif b.BLOCK_TYPE == "splitter":
+            self._splitter_fields(b)
+        elif b.BLOCK_TYPE == "combine":
+            self._combine_fields(b)
+
+        self._inner_layout.addStretch()
+
+    def _agent_fields(self, b, form: QFormLayout) -> None:
+        url_edit = self._line_edit(b.endpoint_url)
+        url_edit.textChanged.connect(lambda v: setattr(b, "endpoint_url", v))
+        form.addRow(self._label("Endpoint URL"), url_edit)
+
+        model_edit = self._line_edit(b.model_name)
+        model_edit.textChanged.connect(lambda v: setattr(b, "model_name", v))
+        form.addRow(self._label("Model"), model_edit)
+
+        # System prompt — multi-line
+        sp_label = self._label("System Prompt")
+        sp_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        sp_edit = QTextEdit(b.system_prompt)
+        sp_edit.setFixedHeight(90)
+        sp_edit.setStyleSheet(self._input_style())
+        sp_edit.textChanged.connect(lambda: setattr(b, "system_prompt", sp_edit.toPlainText()))
+        form.addRow(sp_label, sp_edit)
+
+        # Context policy
+        policy_combo = QComboBox()
+        policy_combo.addItems(["all", "last_n"])
+        policy_combo.setCurrentText(b.context_policy)
+        policy_combo.setStyleSheet(self._input_style())
+
+        ctx_n_spin = QSpinBox()
+        ctx_n_spin.setRange(1, 500)
+        ctx_n_spin.setValue(b.context_n)
+        ctx_n_spin.setEnabled(b.context_policy == "last_n")
+        ctx_n_spin.setStyleSheet(self._input_style())
+        ctx_n_spin.valueChanged.connect(lambda v: setattr(b, "context_n", v))
+
+        def on_policy_change(v):
+            setattr(b, "context_policy", v)
+            ctx_n_spin.setEnabled(v == "last_n")
+        policy_combo.currentTextChanged.connect(on_policy_change)
+
+        form.addRow(self._label("Context"), policy_combo)
+        form.addRow(self._label("Last N"), ctx_n_spin)
+
+    def _user_input_fields(self, b, form: QFormLayout) -> None:
+        ut_label = self._label("User Text")
+        ut_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        ut_edit = QTextEdit(b.user_text)
+        ut_edit.setFixedHeight(100)
+        ut_edit.setStyleSheet(self._input_style())
+        ut_edit.textChanged.connect(lambda: setattr(b, "user_text", ut_edit.toPlainText()))
+        form.addRow(ut_label, ut_edit)
+
+    def _splitter_fields(self, b) -> None:
+        self._node_count_widget(
+            label="Output nodes",
+            count=len(b.output_nodes),
+            on_add=lambda: self._splitter_add(b),
+            on_remove=lambda: self._splitter_remove(b),
+        )
+
+    def _combine_fields(self, b) -> None:
+        self._node_count_widget(
+            label="Input nodes",
+            count=len(b.input_nodes),
+            on_add=lambda: self._combine_add(b),
+            on_remove=lambda: self._combine_remove(b),
+        )
+
+    def _node_count_widget(self, label, count, on_add, on_remove) -> None:
+        row = QHBoxLayout()
+        lbl = QLabel(label)
+        lbl.setStyleSheet("color: #888899; font-size: 9pt;")
+        self._count_label = QLabel(str(count))
+        self._count_label.setStyleSheet("color: #ccccdd; font-size: 9pt; min-width: 20px;")
+        self._count_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        btn_plus = QPushButton("+")
+        btn_minus = QPushButton("−")
+        for btn in (btn_plus, btn_minus):
+            btn.setFixedSize(24, 24)
+            btn.setStyleSheet("""
+                QPushButton { background: #2a2a3e; color: #ccccdd;
+                              border: 1px solid #44445a; border-radius: 3px; }
+                QPushButton:hover { background: #33334e; }
+            """)
+
+        def do_add():
+            on_add()
+            n = len(self._block.output_nodes if self._block.BLOCK_TYPE == "splitter"
+                    else self._block.input_nodes)
+            self._count_label.setText(str(n))
+
+        def do_remove():
+            on_remove()
+            n = len(self._block.output_nodes if self._block.BLOCK_TYPE == "splitter"
+                    else self._block.input_nodes)
+            self._count_label.setText(str(n))
+
+        btn_plus.clicked.connect(do_add)
+        btn_minus.clicked.connect(do_remove)
+
+        row.addWidget(lbl)
+        row.addStretch()
+        row.addWidget(btn_minus)
+        row.addWidget(self._count_label)
+        row.addWidget(btn_plus)
+        self._inner_layout.addLayout(row)
+
+    def _splitter_add(self, b) -> None:
+        b.add_output()
+        self._refresh_block_item(b)
+
+    def _splitter_remove(self, b) -> None:
+        if len(b.output_nodes) > 1:
+            last_id = b.output_nodes[-1].node_id
+            b.remove_output(last_id)
+            self._refresh_block_item(b)
+
+    def _combine_add(self, b) -> None:
+        b.add_input()
+        self._refresh_block_item(b)
+
+    def _combine_remove(self, b) -> None:
+        if len(b.input_nodes) > 1:
+            last_id = b.input_nodes[-1].node_id
+            b.remove_input(last_id)
+            self._refresh_block_item(b)
+
+    def _refresh_block_item(self, b) -> None:
+        """Tell the canvas scene to rebuild nodes on the visual block item."""
+        if self._scene:
+            item = self._scene._block_items.get(b.block_id)
+            if item:
+                item.rebuild_nodes()
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    def _clear_inner(self) -> None:
+        while self._inner_layout.count():
+            child = self._inner_layout.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+
+    def _label(self, text: str) -> QLabel:
+        lbl = QLabel(text)
+        lbl.setStyleSheet("color: #888899; font-size: 9pt;")
+        return lbl
+
+    def _line_edit(self, text: str = "") -> QLineEdit:
+        w = QLineEdit(text)
+        w.setStyleSheet(self._input_style())
+        return w
+
+    def _input_style(self) -> str:
+        return """
+            QLineEdit, QTextEdit, QSpinBox, QComboBox {
+                background: #2a2a3e;
+                color: #ddddee;
+                border: 1px solid #44445a;
+                border-radius: 3px;
+                padding: 3px 6px;
+                font-size: 9pt;
+            }
+            QLineEdit:focus, QTextEdit:focus, QSpinBox:focus, QComboBox:focus {
+                border: 1px solid #6666aa;
+            }
+            QComboBox::drop-down { border: none; }
+            QComboBox QAbstractItemView {
+                background: #2a2a3e; color: #ddddee;
+                selection-background-color: #44449a;
+            }
+        """
