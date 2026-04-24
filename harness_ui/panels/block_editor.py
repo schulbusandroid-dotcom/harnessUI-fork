@@ -19,7 +19,7 @@ from __future__ import annotations
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLabel, QLineEdit, QTextEdit, QSpinBox,
-    QComboBox, QPushButton, QFrame, QSizePolicy, QScrollArea,
+    QComboBox, QPushButton, QFrame, QSizePolicy, QScrollArea, QCheckBox,
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
@@ -133,6 +133,8 @@ class BlockEditorPanel(QWidget):
             self._splitter_fields(b)
         elif b.BLOCK_TYPE == "combine":
             self._combine_fields(b)
+        elif b.BLOCK_TYPE == "display":
+            self._display_fields(b, form)
 
         self._inner_layout.addStretch()
 
@@ -191,6 +193,13 @@ class BlockEditorPanel(QWidget):
             on_add=lambda: self._splitter_add(b),
             on_remove=lambda: self._splitter_remove(b),
         )
+
+    def _display_fields(self, b, form: QFormLayout) -> None:
+        chk = QCheckBox("Show full JSON")
+        chk.setChecked(b.show_full_json)
+        chk.setStyleSheet("color: #ddddee; font-size: 9pt;")
+        chk.toggled.connect(lambda v: setattr(b, "show_full_json", v))
+        form.addRow(self._label("Output"), chk)
 
     def _combine_fields(self, b) -> None:
         self._node_count_widget(

@@ -48,6 +48,11 @@ BLOCK_META: dict[str, dict] = {
         "desc":   "Merges N inputs into one",
         "colour": "#27ae60",
     },
+    "display": {
+        "label":  "Display",
+        "desc":   "Shows received messages in the output panel",
+        "colour": "#16a085",
+    },
 }
 
 

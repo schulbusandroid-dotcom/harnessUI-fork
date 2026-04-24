@@ -17,7 +17,7 @@ import threading
 
 from PyQt6.QtWidgets import (
     QMainWindow, QDockWidget, QToolBar,
-    QInputDialog, QMessageBox, QStackedWidget,
+    QInputDialog, QMessageBox, QStackedWidget, QSplitter,
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction, QKeySequence
@@ -37,6 +37,7 @@ from harness_ui.canvas.canvas_view import CanvasView
 from harness_ui.panels.block_sidebar import BlockSidebar
 from harness_ui.panels.block_editor import BlockEditorPanel
 from harness_ui.panels.task_panel import TaskPanel
+from harness_ui.panels.display_panel import DisplayPanel
 from harness_ui.panels.settings_dialog import SettingsDialog
 
 
@@ -79,12 +80,23 @@ class MainWindow(QMainWindow):
         )
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, left_dock)
 
-        # ── Right dock — task / run panel ─────────────────────────────
-        self.task_panel = TaskPanel()
+        # ── Right dock — task / run panel + display output ────────────
+        self.task_panel    = TaskPanel()
+        self.display_panel = DisplayPanel()
+
+        right_splitter = QSplitter(Qt.Orientation.Vertical)
+        right_splitter.addWidget(self.task_panel)
+        right_splitter.addWidget(self.display_panel)
+        right_splitter.setStretchFactor(0, 1)
+        right_splitter.setStretchFactor(1, 1)
+        right_splitter.setStyleSheet(
+            "QSplitter::handle { background: #333344; height: 4px; }"
+        )
+
         right_dock = QDockWidget("Run", self)
-        right_dock.setWidget(self.task_panel)
+        right_dock.setWidget(right_splitter)
         right_dock.setMinimumWidth(220)
-        right_dock.setMaximumWidth(320)
+        right_dock.setMaximumWidth(380)
         right_dock.setFeatures(
             QDockWidget.DockWidgetFeature.DockWidgetMovable |
             QDockWidget.DockWidgetFeature.DockWidgetFloatable,
@@ -170,6 +182,7 @@ class MainWindow(QMainWindow):
         self.command_stack.clear()
         self._update_undo_redo()
         self._update_title()
+        self.display_panel.clear()
         self.statusBar().showMessage(
             f"New pipeline '{self._pipeline.name}' created."
         )
@@ -206,6 +219,7 @@ class MainWindow(QMainWindow):
         self.command_stack.clear()
         self._update_undo_redo()
         self._update_title()
+        self.display_panel.clear()
         self.statusBar().showMessage(
             f"Loaded pipeline '{self._pipeline.name}'."
         )
@@ -349,6 +363,7 @@ class MainWindow(QMainWindow):
         self._run_thread.status_changed.connect(self._on_block_status_changed)
         self._run_thread.run_finished.connect(self._on_run_finished)
         self._run_thread.run_error.connect(self._on_run_error)
+        self._run_thread.display_updated.connect(self._on_display_updated)
 
         self._running = True
         self.task_panel.show_resume_button(False)
@@ -383,6 +398,11 @@ class MainWindow(QMainWindow):
 
         self._run_thread = None
         self._stop_event = None
+
+    def _on_display_updated(
+        self, block_id: str, name: str, messages: object, show_full_json: bool
+    ) -> None:
+        self.display_panel.update_display(name, messages, show_full_json)
 
     def _on_run_error(self, message: str) -> None:
         self._running = False

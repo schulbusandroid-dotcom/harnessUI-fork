@@ -11,6 +11,7 @@ Block type accent colours
   agent       #2980b9  blue
   splitter    #e67e22  orange
   combine     #27ae60  green
+  display     #16a085  teal
   (fallback)  #555555  grey
 
 Execution status colours (body tint)
@@ -48,6 +49,7 @@ ACCENT: dict[str, str] = {
     "agent":      "#2980b9",
     "splitter":   "#e67e22",
     "combine":    "#27ae60",
+    "display":    "#16a085",
 }
 ACCENT_DEFAULT  = "#555566"
 BODY_COLOUR     = QColor("#2a2a3e")
