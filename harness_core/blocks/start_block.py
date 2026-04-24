@@ -7,8 +7,8 @@ from harness_core.message import Message, make_node
 
 class StartBlock(BaseBlock):
     """
-    Emits a single trigger Message when the pipeline starts.
-    Has no inputs; its output impulse initiates downstream blocks.
+    Entry point block. Emits no messages — the runner executes all blocks in
+    topological order unconditionally, so no trigger signal is needed.
     Multiple StartBlocks may exist in one pipeline.
     """
 
@@ -20,13 +20,7 @@ class StartBlock(BaseBlock):
         self.output_nodes = [make_node("out", "output")]
 
     def run(self, inputs: dict[str, list[Message]]) -> dict[str, list[Message]]:
-        trigger = Message(
-            role="system",
-            content="",
-            source_block=self.block_id,
-            tags=["trigger"],
-        )
-        return {self.output_nodes[0].node_id: [trigger]}
+        return {self.output_nodes[0].node_id: []}
 
     def _extra_to_dict(self) -> dict[str, Any]:
         return {}
