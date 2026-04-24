@@ -40,8 +40,9 @@ from harness_core.graph import topological_sort, validate_pipeline
 from harness_core.task_manager import TaskManager
 
 
-StatusCallback   = Callable[[str, str, str | None], None]
-DisplayCallback  = Callable[[str, str, list, bool], None]
+StatusCallback        = Callable[[str, str, str | None], None]
+DisplayCallback       = Callable[[str, str, list, bool], None]
+InputRequiredCallback = Callable[[str, str], str]
 
 
 class RunnerError(Exception):
@@ -61,6 +62,9 @@ class PipelineRunner:
     on_status       : callback(block_id, status, error) fired on every change
     on_display      : callback(block_id, name, messages, show_full_json) fired
                       after each display block executes successfully
+    on_input_required : callback(block_id, name) -> str, called when a
+                      UserInputBlock with empty user_text is about to run;
+                      should block until the user supplies text (or empty)
     task_manager    : optional TaskManager; auto-created if not provided
     stop_event      : threading.Event; set this to request a clean stop
     resume          : if True, blocks already "done" in task_manager are skipped
@@ -74,6 +78,7 @@ class PipelineRunner:
         stop_on_failure: bool = True,
         on_status: StatusCallback | None = None,
         on_display: DisplayCallback | None = None,
+        on_input_required: InputRequiredCallback | None = None,
         task_manager: TaskManager | None = None,
         stop_event: threading.Event | None = None,
         resume: bool = False,
@@ -82,9 +87,10 @@ class PipelineRunner:
         self.max_retries     = max_retries
         self.retry_delay     = retry_delay
         self.stop_on_failure = stop_on_failure
-        self.on_status       = on_status
-        self.on_display      = on_display
-        self.stop_event      = stop_event
+        self.on_status          = on_status
+        self.on_display         = on_display
+        self.on_input_required  = on_input_required
+        self.stop_event         = stop_event
         self.resume          = resume
 
         self.task_manager = task_manager or TaskManager(
@@ -203,6 +209,14 @@ class PipelineRunner:
     # ------------------------------------------------------------------
 
     def _run_block_with_retries(self, block: BaseBlock) -> bool:
+        from harness_core.blocks.user_input_block import UserInputBlock
+        if (
+            isinstance(block, UserInputBlock)
+            and not block.user_text.strip()
+            and self.on_input_required
+        ):
+            block.user_text = self.on_input_required(block.block_id, block.name)
+
         self._set_status(block.block_id, "running")
         inputs = self._gather_inputs(block)
 
