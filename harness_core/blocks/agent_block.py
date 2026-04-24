@@ -68,7 +68,13 @@ class AgentBlock(BaseBlock):
         api_messages = [{"role": "system", "content": self.system_prompt}]
         api_messages.extend(messages_to_api(context))
 
-        client = OpenAI(base_url=self.endpoint_url, api_key="lm-studio")
+        # Ensure the URL includes the /v1 path that LM-Studio-compatible
+        # servers expect. Users often omit it (e.g. "http://127.0.0.1:1234").
+        base_url = self.endpoint_url.rstrip("/")
+        if not base_url.endswith("/v1"):
+            base_url = base_url + "/v1"
+
+        client = OpenAI(base_url=base_url, api_key="lm-studio")
         response = client.chat.completions.create(
             model=self.model_name,
             messages=api_messages,
