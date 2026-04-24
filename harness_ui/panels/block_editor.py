@@ -282,14 +282,12 @@ class BlockEditorPanel(QWidget):
     # ------------------------------------------------------------------
 
     def _clear_inner(self) -> None:
-        old = self._inner
         self._inner = QWidget()
         self._inner.setStyleSheet("background: #1e1e2e;")
         self._inner_layout = QVBoxLayout(self._inner)
         self._inner_layout.setContentsMargins(10, 10, 10, 10)
         self._inner_layout.setSpacing(8)
         self._scroll.setWidget(self._inner)
-        old.deleteLater()
 
     def _label(self, text: str) -> QLabel:
         lbl = QLabel(text)
