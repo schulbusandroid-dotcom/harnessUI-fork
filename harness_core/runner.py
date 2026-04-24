@@ -374,12 +374,13 @@ class PipelineRunner:
 
     def _run_block_with_retries(self, block: BaseBlock) -> bool:
         from harness_core.blocks.user_input_block import UserInputBlock
-        if (
-            isinstance(block, UserInputBlock)
-            and not block.user_text.strip()
-            and self.on_input_required
-        ):
-            block.user_text = self.on_input_required(block.block_id, block.name)
+        _clear_user_text_after_run = False
+        if isinstance(block, UserInputBlock) and self.on_input_required:
+            needs_prompt = not block.remember_message or not block.user_text.strip()
+            if needs_prompt:
+                block.user_text = self.on_input_required(block.block_id, block.name)
+            if not block.remember_message:
+                _clear_user_text_after_run = True
 
         if block.BLOCK_TYPE == "pause" and self.on_pause:
             self._set_status(block.block_id, "running")
@@ -404,6 +405,8 @@ class PipelineRunner:
 
             try:
                 output = block.run(inputs)
+                if _clear_user_text_after_run:
+                    block.user_text = ""
                 block._last_output = output
                 self._set_status(block.block_id, "done")
                 return True

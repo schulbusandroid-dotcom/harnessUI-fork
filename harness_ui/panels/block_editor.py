@@ -193,6 +193,17 @@ class BlockEditorPanel(QWidget):
         ut_edit.textChanged.connect(lambda: setattr(b, "user_text", ut_edit.toPlainText()))
         form.addRow(ut_label, ut_edit)
 
+        chk = QCheckBox("Remember message")
+        chk.setChecked(b.remember_message)
+        chk.setStyleSheet("color: #ddddee; font-size: 9pt;")
+        chk.setToolTip(
+            "When checked, the entered text is reused on every run.\n"
+            "When unchecked, the text is cleared after each run and\n"
+            "a new message is requested."
+        )
+        chk.toggled.connect(lambda v: setattr(b, "remember_message", v))
+        form.addRow(self._label(""), chk)
+
     def _splitter_fields(self, b) -> None:
         self._node_count_widget(
             label="Output nodes",
