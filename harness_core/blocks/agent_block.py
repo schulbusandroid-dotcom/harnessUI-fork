@@ -65,7 +65,7 @@ class AgentBlock(BaseBlock):
             ) from exc
 
         raw_messages: list[Message] = inputs.get(self.input_nodes[0].node_id, [])
-        context = self._trim_input(raw_messages)
+        context = [m for m in self._trim_input(raw_messages) if "trigger" not in m.tags]
 
         # Build the API payload
         api_messages = [{"role": "system", "content": self.system_prompt}]
