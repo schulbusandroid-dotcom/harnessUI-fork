@@ -25,6 +25,7 @@ To stop:
 """
 
 from __future__ import annotations
+import threading
 from PyQt6.QtCore import QThread, pyqtSignal
 from harness_core.runner import PipelineRunner, RunnerError
 
@@ -53,16 +54,20 @@ class RunThread(QThread):
     run_finished    = pyqtSignal(bool)                # success
     run_error       = pyqtSignal(str)                 # error message
     display_updated = pyqtSignal(str, str, object, bool)  # block_id, name, messages, show_full_json
+    input_required  = pyqtSignal(str, str)            # block_id, block_name
 
     def __init__(self, runner: PipelineRunner, parent=None):
         super().__init__(parent)
         self._runner = runner
-        # Wire the runner's on_status callback to emit our signal.
+        self._input_event = threading.Event()
+        self._input_text: str = ""
+        # Wire the runner's callbacks to emit our signals.
         # This is set here rather than in MainWindow so the thread
         # owns the wiring and there is no risk of calling Qt from
         # a lambda that outlives the thread.
-        self._runner.on_status  = self._on_status_callback
-        self._runner.on_display = self._on_display_callback
+        self._runner.on_status         = self._on_status_callback
+        self._runner.on_display        = self._on_display_callback
+        self._runner.on_input_required = self._on_input_required_callback
 
     # ------------------------------------------------------------------
     # Thread entry point
@@ -100,3 +105,20 @@ class RunThread(QThread):
     ) -> None:
         """Called by the runner after a display block executes successfully."""
         self.display_updated.emit(block_id, name, messages, show_full_json)
+
+    def _on_input_required_callback(self, block_id: str, name: str) -> str:
+        """Called from the background thread when an empty UserInputBlock is reached.
+        Emits input_required and blocks until provide_input() is called from the UI."""
+        self._input_event.clear()
+        self._input_text = ""
+        self.input_required.emit(block_id, name)
+        # Poll so a stop request can interrupt the wait without freezing forever.
+        while not self._input_event.wait(timeout=0.1):
+            if self._runner.stop_event and self._runner.stop_event.is_set():
+                return ""
+        return self._input_text
+
+    def provide_input(self, text: str) -> None:
+        """Called from the main (UI) thread to supply text and unblock the runner."""
+        self._input_text = text
+        self._input_event.set()

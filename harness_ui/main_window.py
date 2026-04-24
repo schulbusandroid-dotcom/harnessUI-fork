@@ -371,6 +371,7 @@ class MainWindow(QMainWindow):
         self._run_thread.run_finished.connect(self._on_run_finished)
         self._run_thread.run_error.connect(self._on_run_error)
         self._run_thread.display_updated.connect(self._on_display_updated)
+        self._run_thread.input_required.connect(self._on_input_required)
 
         self._running = True
         self.task_panel.show_resume_button(False)
@@ -418,6 +419,15 @@ class MainWindow(QMainWindow):
         self._stop_event = None
         QMessageBox.critical(self, "Pipeline Error", message)
         self.statusBar().showMessage("Pipeline error — see dialog.")
+
+    def _on_input_required(self, block_id: str, block_name: str) -> None:
+        """Show a prompt dialog when an empty UserInputBlock fires at runtime."""
+        from harness_ui.panels.user_input_prompt_dialog import UserInputPromptDialog
+        dlg = UserInputPromptDialog(block_name, parent=self)
+        dlg.exec()
+        text = dlg.text
+        if self._run_thread:
+            self._run_thread.provide_input(text)
 
     # ------------------------------------------------------------------
     # Resume helpers
