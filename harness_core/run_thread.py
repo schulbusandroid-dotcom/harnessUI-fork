@@ -56,6 +56,7 @@ class RunThread(QThread):
     display_updated = pyqtSignal(str, str, object, bool)  # block_id, name, messages, show_full_json
     input_required  = pyqtSignal(str, str)            # block_id, block_name
     pause_required  = pyqtSignal(str, str)            # block_id, block_name
+    step_paused     = pyqtSignal(str, str)            # block_id, block_name — emitted when gate blocks
 
     def __init__(self, runner: PipelineRunner, parent=None):
         super().__init__(parent)
@@ -63,6 +64,10 @@ class RunThread(QThread):
         self._input_event = threading.Event()
         self._input_text: str = ""
         self._pause_event = threading.Event()
+        self._step_mode   = False
+        self._at_gate     = False
+        self._step_event  = threading.Event()
+        self._play_event  = threading.Event()
         # Wire the runner's callbacks to emit our signals.
         # This is set here rather than in MainWindow so the thread
         # owns the wiring and there is no risk of calling Qt from
@@ -71,6 +76,7 @@ class RunThread(QThread):
         self._runner.on_display        = self._on_display_callback
         self._runner.on_input_required = self._on_input_required_callback
         self._runner.on_pause          = self._on_pause_callback
+        self._runner.step_gate         = self._gate_callback
 
     # ------------------------------------------------------------------
     # Thread entry point
@@ -138,3 +144,39 @@ class RunThread(QThread):
     def resume_pause(self) -> None:
         """Called from the main (UI) thread to unblock a paused runner."""
         self._pause_event.set()
+
+    # ------------------------------------------------------------------
+    # Step-by-step controls (called from the UI thread)
+    # ------------------------------------------------------------------
+
+    def pause(self) -> None:
+        """Request step mode — runner will gate before the next block."""
+        self._play_event.clear()
+        self._step_mode = True
+
+    def step(self) -> None:
+        """Allow exactly one block to proceed, then re-gate."""
+        self._step_event.set()
+
+    def resume_continuous(self) -> None:
+        """Exit step mode and let the pipeline run freely."""
+        self._step_mode = False
+        self._play_event.set()
+
+    def _gate_callback(self, block_id: str, block_name: str) -> None:
+        """Called by the runner before every block. Blocks when in step mode."""
+        if not self._step_mode:
+            return
+        self._at_gate = True
+        self.step_paused.emit(block_id, block_name)
+        while True:
+            if self._step_event.wait(timeout=0.05):
+                self._step_event.clear()
+                break
+            if self._play_event.is_set():
+                self._play_event.clear()
+                self._step_mode = False
+                break
+            if self._runner.stop_event.is_set():
+                break
+        self._at_gate = False

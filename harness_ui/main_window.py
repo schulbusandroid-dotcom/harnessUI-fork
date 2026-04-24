@@ -114,7 +114,10 @@ class MainWindow(QMainWindow):
 
         # ── Signals ───────────────────────────────────────────────────
         self.scene.selectionChanged.connect(self._on_selection_changed)
-        self.task_panel.run_btn.clicked.connect(self._on_run_or_stop)
+        self.task_panel.run_btn.clicked.connect(self._on_play_requested)
+        self.task_panel.stop_btn.clicked.connect(self._on_stop_requested)
+        self.task_panel.pause_btn.clicked.connect(self._on_pause_requested)
+        self.task_panel.step_btn.clicked.connect(self._on_step_requested)
         self.task_panel.resume_btn.clicked.connect(self._on_resume_requested)
         self.task_panel.pause_resume_btn.clicked.connect(self._on_pause_resume_clicked)
 
@@ -291,16 +294,17 @@ class MainWindow(QMainWindow):
             self._left_stack.setCurrentIndex(0)
 
     # ------------------------------------------------------------------
-    # Run / Stop (single button that toggles)
+    # Play / Pause / Step / Stop controls
     # ------------------------------------------------------------------
 
-    def _on_run_or_stop(self) -> None:
+    def _on_play_requested(self) -> None:
+        """Start the pipeline continuously, or resume from step-paused state."""
         if self._running:
-            self._on_stop_requested()
-        else:
-            self._on_run_requested()
-
-    def _on_run_requested(self) -> None:
+            if self._run_thread:
+                self._run_thread.resume_continuous()
+            self.task_panel.on_run_started()
+            self.statusBar().showMessage(f"Resuming pipeline '{self._pipeline.name}'…")
+            return
         errors = validate_pipeline(self._pipeline)
         if errors:
             QMessageBox.warning(
@@ -308,12 +312,35 @@ class MainWindow(QMainWindow):
                 "Pipeline has errors:\n\n" + "\n".join(f"• {e}" for e in errors),
             )
             return
-        self._start_run(resume=False)
+        self._start_run(resume=False, step_mode=False)
 
     def _on_stop_requested(self) -> None:
         if self._stop_event:
             self._stop_event.set()
+        if self._run_thread:
+            self._run_thread.resume_continuous()  # unblock any gate so stop propagates
         self.statusBar().showMessage("Stop requested — finishing current block…")
+
+    def _on_pause_requested(self) -> None:
+        """Activate step mode — pipeline will gate before the next block."""
+        if self._run_thread:
+            self._run_thread.pause()
+        self.statusBar().showMessage("Pause requested — will stop before next block…")
+
+    def _on_step_requested(self) -> None:
+        """Run exactly one block, then re-gate. Starts the pipeline if idle."""
+        if self._running:
+            if self._run_thread:
+                self._run_thread.step()
+            return
+        errors = validate_pipeline(self._pipeline)
+        if errors:
+            QMessageBox.warning(
+                self, "Cannot Run Pipeline",
+                "Pipeline has errors:\n\n" + "\n".join(f"• {e}" for e in errors),
+            )
+            return
+        self._start_run(resume=False, step_mode=True)
 
     def _on_resume_requested(self) -> None:
         errors = validate_pipeline(self._pipeline)
@@ -325,7 +352,7 @@ class MainWindow(QMainWindow):
             return
         self._start_run(resume=True)
 
-    def _start_run(self, resume: bool = False) -> None:
+    def _start_run(self, resume: bool = False, step_mode: bool = False) -> None:
         """Build runner + thread and start execution."""
         self.scene.sync_positions()
         self.scene.reset_block_statuses()
@@ -374,6 +401,10 @@ class MainWindow(QMainWindow):
         self._run_thread.display_updated.connect(self._on_display_updated)
         self._run_thread.input_required.connect(self._on_input_required)
         self._run_thread.pause_required.connect(self._on_pipeline_paused)
+        self._run_thread.step_paused.connect(self._on_step_paused)
+
+        if step_mode:
+            self._run_thread.pause()
 
         self._running = True
         self.task_panel.show_resume_button(False)
@@ -426,6 +457,13 @@ class MainWindow(QMainWindow):
         self._stop_event = None
         QMessageBox.critical(self, "Pipeline Error", message)
         self.statusBar().showMessage("Pipeline error — see dialog.")
+
+    def _on_step_paused(self, block_id: str, block_name: str) -> None:
+        """Called when the step gate blocks before a block — switch to step-paused UI."""
+        self.task_panel.on_step_paused()
+        self.statusBar().showMessage(
+            f"Paused before '{block_name}' — click Run Step to advance or Play to continue."
+        )
 
     def _on_pipeline_paused(self, block_id: str, block_name: str) -> None:
         """Called when a PauseBlock is reached — show the Resume button."""

@@ -68,6 +68,22 @@ BTN_PAUSE_RESUME_STYLE = """
     QPushButton:hover   { background: #f1c40f; }
     QPushButton:pressed { background: #d68910; }
 """
+BTN_PAUSE_STYLE = """
+    QPushButton {
+        background: #d68910; color: white; border: none;
+        border-radius: 4px; font-size: 9pt; font-weight: bold;
+    }
+    QPushButton:hover   { background: #f39c12; }
+    QPushButton:pressed { background: #b7770d; }
+"""
+BTN_STEP_STYLE = """
+    QPushButton {
+        background: #16a085; color: white; border: none;
+        border-radius: 4px; font-size: 9pt; font-weight: bold;
+    }
+    QPushButton:hover   { background: #1abc9c; }
+    QPushButton:pressed { background: #0e6655; }
+"""
 
 
 class TaskPanel(QWidget):
@@ -160,8 +176,28 @@ class TaskPanel(QWidget):
         self.pause_resume_btn.hide()
         layout.addWidget(self.pause_resume_btn)
 
-        # Run / Stop button (same slot, swaps style)
-        self.run_btn = QPushButton("▶  Run Pipeline")
+        # Run Step button (shown in idle and step-paused state)
+        self.step_btn = QPushButton("⏭  Run Step")
+        self.step_btn.setFixedHeight(32)
+        self.step_btn.setStyleSheet(BTN_STEP_STYLE)
+        layout.addWidget(self.step_btn)
+
+        # Pause button (shown while running continuously)
+        self.pause_btn = QPushButton("⏸  Pause")
+        self.pause_btn.setFixedHeight(32)
+        self.pause_btn.setStyleSheet(BTN_PAUSE_STYLE)
+        self.pause_btn.hide()
+        layout.addWidget(self.pause_btn)
+
+        # Stop button (shown while running or step-paused)
+        self.stop_btn = QPushButton("■  Stop")
+        self.stop_btn.setFixedHeight(32)
+        self.stop_btn.setStyleSheet(BTN_STOP_STYLE)
+        self.stop_btn.hide()
+        layout.addWidget(self.stop_btn)
+
+        # Play button (shown in idle and step-paused state)
+        self.run_btn = QPushButton("▶  Play")
         self.run_btn.setFixedHeight(36)
         self.run_btn.setStyleSheet(BTN_RUN_STYLE)
         layout.addWidget(self.run_btn)
@@ -234,16 +270,29 @@ class TaskPanel(QWidget):
         self._error_lbl.hide()
         self.resume_btn.hide()
         self.pause_resume_btn.hide()
-        self.run_btn.setText("■  Stop")
-        self.run_btn.setStyleSheet(BTN_STOP_STYLE)
+        self.run_btn.hide()
+        self.step_btn.hide()
+        self.stop_btn.show()
+        self.pause_btn.show()
         self._update_progress()
+
+    def on_step_paused(self) -> None:
+        """Switch UI to step-paused state (gated before a block)."""
+        self.pause_btn.hide()
+        self.stop_btn.show()
+        self.step_btn.show()
+        self.run_btn.show()
 
     def on_run_finished(self, success: bool, summary: dict) -> None:
         """Switch UI back to idle state."""
         self.pause_resume_btn.hide()
-        self.run_btn.setText("▶  Run Pipeline")
+        self.pause_btn.hide()
+        self.stop_btn.hide()
+        self.run_btn.setText("▶  Play")
         self.run_btn.setStyleSheet(BTN_RUN_STYLE)
+        self.run_btn.show()
         self.run_btn.setEnabled(True)
+        self.step_btn.show()
 
         done    = summary.get("done", 0)
         failed  = summary.get("failed", 0)
