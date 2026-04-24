@@ -24,6 +24,7 @@ class UserInputBlock(BaseBlock):
         self.input_nodes = [make_node("messages in", "input")]
         self.output_nodes = [make_node("text out", "output")]
         self.user_text: str = ""
+        self.remember_message: bool = True
 
     # ------------------------------------------------------------------
     # Execution
@@ -39,7 +40,8 @@ class UserInputBlock(BaseBlock):
     # ------------------------------------------------------------------
 
     def _extra_to_dict(self) -> dict:
-        return {"user_text": self.user_text}
+        return {"user_text": self.user_text, "remember_message": self.remember_message}
 
     def _extra_from_dict(self, data: dict) -> None:
         self.user_text = data.get("user_text", "")
+        self.remember_message = data.get("remember_message", True)
