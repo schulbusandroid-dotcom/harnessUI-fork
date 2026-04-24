@@ -19,7 +19,7 @@ from __future__ import annotations
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLabel, QLineEdit, QTextEdit, QSpinBox,
-    QComboBox, QPushButton, QFrame, QSizePolicy, QScrollArea, QCheckBox,
+    QComboBox, QPushButton, QFrame, QSizePolicy, QCheckBox,
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
@@ -46,24 +46,16 @@ class BlockEditorPanel(QWidget):
     # ------------------------------------------------------------------
 
     def _setup_shell(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-
-        # Scrollable inner area
-        self._scroll = QScrollArea()
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setStyleSheet(
-            "QScrollArea { border: none; background: transparent; }"
-        )
-        outer.addWidget(self._scroll)
+        self._outer_layout = QVBoxLayout(self)
+        self._outer_layout.setContentsMargins(0, 0, 0, 0)
+        self._outer_layout.setSpacing(0)
 
         self._inner = QWidget()
         self._inner.setStyleSheet("background: #1e1e2e;")
         self._inner_layout = QVBoxLayout(self._inner)
         self._inner_layout.setContentsMargins(10, 10, 10, 10)
         self._inner_layout.setSpacing(8)
-        self._scroll.setWidget(self._inner)
+        self._outer_layout.addWidget(self._inner)
 
         # Default placeholder
         lbl = QLabel("Select a block\nto edit its properties.")
@@ -139,6 +131,8 @@ class BlockEditorPanel(QWidget):
             self._info_label("Emits a trigger impulse when the pipeline starts.")
         elif b.BLOCK_TYPE == "pause":
             self._info_label("Halts pipeline execution.\nClick Resume in the Run panel to continue.")
+        elif b.BLOCK_TYPE == "loop_controller":
+            self._loop_controller_fields(b, form)
         elif b.BLOCK_TYPE == "stop":
             self._info_label("Stops all pipeline activity immediately.")
 
@@ -212,6 +206,16 @@ class BlockEditorPanel(QWidget):
             on_add=lambda: self._splitter_add(b),
             on_remove=lambda: self._splitter_remove(b),
         )
+
+    def _loop_controller_fields(self, b, form: QFormLayout) -> None:
+        spin = QSpinBox()
+        spin.setRange(1, 10000)
+        spin.setValue(b.max_iterations)
+        spin.setSuffix(" times")
+        spin.setToolTip("Maximum number of loop iterations before exiting via the 'exit' output")
+        spin.setStyleSheet(self._input_style())
+        spin.valueChanged.connect(lambda v: setattr(b, "max_iterations", v))
+        form.addRow(self._label("Max Iterations"), spin)
 
     def _display_fields(self, b, form: QFormLayout) -> None:
         chk = QCheckBox("Show full JSON")
@@ -300,12 +304,14 @@ class BlockEditorPanel(QWidget):
     # ------------------------------------------------------------------
 
     def _clear_inner(self) -> None:
+        old = self._inner
         self._inner = QWidget()
         self._inner.setStyleSheet("background: #1e1e2e;")
         self._inner_layout = QVBoxLayout(self._inner)
         self._inner_layout.setContentsMargins(10, 10, 10, 10)
         self._inner_layout.setSpacing(8)
-        self._scroll.setWidget(self._inner)
+        self._outer_layout.replaceWidget(old, self._inner)
+        old.deleteLater()
 
     def _add_execution_count(self, b: BaseBlock) -> None:
         sep = QFrame()
