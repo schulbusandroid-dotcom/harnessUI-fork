@@ -188,8 +188,15 @@ class MainWindow(QMainWindow):
         )
 
     def save_pipeline(self) -> None:
+        name, ok = QInputDialog.getText(
+            self, "Save Pipeline", "Save name:", text=self._pipeline.name
+        )
+        if not ok or not name.strip():
+            return
+        self._pipeline.name = name.strip()
         self.scene.sync_positions()
         path = store.save(self._pipeline)
+        self._update_title()
         self.statusBar().showMessage(f"Saved to {os.path.basename(path)}")
 
     def load_pipeline(self) -> None:
