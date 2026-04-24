@@ -286,6 +286,16 @@ class BlockEditorPanel(QWidget):
             child = self._inner_layout.takeAt(0)
             if child.widget():
                 child.widget().deleteLater()
+            elif child.layout():
+                self._clear_layout(child.layout())
+
+    def _clear_layout(self, layout) -> None:
+        while layout.count():
+            child = layout.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+            elif child.layout():
+                self._clear_layout(child.layout())
 
     def _label(self, text: str) -> QLabel:
         lbl = QLabel(text)
