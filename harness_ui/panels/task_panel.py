@@ -60,6 +60,14 @@ BTN_RESUME_STYLE = """
     QPushButton:hover   { background: #3498db; }
     QPushButton:pressed { background: #1a5276; }
 """
+BTN_PAUSE_RESUME_STYLE = """
+    QPushButton {
+        background: #f39c12; color: white; border: none;
+        border-radius: 4px; font-size: 9pt; font-weight: bold;
+    }
+    QPushButton:hover   { background: #f1c40f; }
+    QPushButton:pressed { background: #d68910; }
+"""
 
 
 class TaskPanel(QWidget):
@@ -138,12 +146,19 @@ class TaskPanel(QWidget):
         sep2.setStyleSheet("color: #44445a;")
         layout.addWidget(sep2)
 
-        # Resume button (hidden by default)
+        # Resume button (hidden by default — shown when a task file exists)
         self.resume_btn = QPushButton("↩  Resume Last Run")
         self.resume_btn.setFixedHeight(32)
         self.resume_btn.setStyleSheet(BTN_RESUME_STYLE)
         self.resume_btn.hide()
         layout.addWidget(self.resume_btn)
+
+        # Pause-resume button (hidden by default — shown when a pause_block is reached)
+        self.pause_resume_btn = QPushButton("▶  Resume")
+        self.pause_resume_btn.setFixedHeight(32)
+        self.pause_resume_btn.setStyleSheet(BTN_PAUSE_RESUME_STYLE)
+        self.pause_resume_btn.hide()
+        layout.addWidget(self.pause_resume_btn)
 
         # Run / Stop button (same slot, swaps style)
         self.run_btn = QPushButton("▶  Run Pipeline")
@@ -218,12 +233,14 @@ class TaskPanel(QWidget):
         self._done_count = 0
         self._error_lbl.hide()
         self.resume_btn.hide()
+        self.pause_resume_btn.hide()
         self.run_btn.setText("■  Stop")
         self.run_btn.setStyleSheet(BTN_STOP_STYLE)
         self._update_progress()
 
     def on_run_finished(self, success: bool, summary: dict) -> None:
         """Switch UI back to idle state."""
+        self.pause_resume_btn.hide()
         self.run_btn.setText("▶  Run Pipeline")
         self.run_btn.setStyleSheet(BTN_RUN_STYLE)
         self.run_btn.setEnabled(True)
@@ -248,6 +265,13 @@ class TaskPanel(QWidget):
             self.resume_btn.show()
         else:
             self.resume_btn.hide()
+
+    def show_pause_resume_button(self, show: bool) -> None:
+        """Show or hide the in-pipeline pause Resume button."""
+        if show:
+            self.pause_resume_btn.show()
+        else:
+            self.pause_resume_btn.hide()
 
     # ------------------------------------------------------------------
     # Helpers

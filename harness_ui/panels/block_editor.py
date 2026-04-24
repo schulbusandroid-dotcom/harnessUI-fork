@@ -135,6 +135,12 @@ class BlockEditorPanel(QWidget):
             self._combine_fields(b)
         elif b.BLOCK_TYPE == "display":
             self._display_fields(b, form)
+        elif b.BLOCK_TYPE == "start":
+            self._info_label("Emits a trigger impulse when the pipeline starts.")
+        elif b.BLOCK_TYPE == "pause":
+            self._info_label("Halts pipeline execution.\nClick Resume in the Run panel to continue.")
+        elif b.BLOCK_TYPE == "stop":
+            self._info_label("Stops all pipeline activity immediately.")
 
         self._inner_layout.addStretch()
 
@@ -288,6 +294,15 @@ class BlockEditorPanel(QWidget):
         self._inner_layout.setContentsMargins(10, 10, 10, 10)
         self._inner_layout.setSpacing(8)
         self._scroll.setWidget(self._inner)
+
+    def _info_label(self, text: str) -> None:
+        lbl = QLabel(text)
+        lbl.setWordWrap(True)
+        lbl.setStyleSheet(
+            "color: #666677; font-size: 8pt; padding: 4px;"
+            "background: #252535; border-radius: 3px;"
+        )
+        self._inner_layout.addWidget(lbl)
 
     def _label(self, text: str) -> QLabel:
         lbl = QLabel(text)

@@ -55,12 +55,14 @@ class RunThread(QThread):
     run_error       = pyqtSignal(str)                 # error message
     display_updated = pyqtSignal(str, str, object, bool)  # block_id, name, messages, show_full_json
     input_required  = pyqtSignal(str, str)            # block_id, block_name
+    pause_required  = pyqtSignal(str, str)            # block_id, block_name
 
     def __init__(self, runner: PipelineRunner, parent=None):
         super().__init__(parent)
         self._runner = runner
         self._input_event = threading.Event()
         self._input_text: str = ""
+        self._pause_event = threading.Event()
         # Wire the runner's callbacks to emit our signals.
         # This is set here rather than in MainWindow so the thread
         # owns the wiring and there is no risk of calling Qt from
@@ -68,6 +70,7 @@ class RunThread(QThread):
         self._runner.on_status         = self._on_status_callback
         self._runner.on_display        = self._on_display_callback
         self._runner.on_input_required = self._on_input_required_callback
+        self._runner.on_pause          = self._on_pause_callback
 
     # ------------------------------------------------------------------
     # Thread entry point
@@ -122,3 +125,16 @@ class RunThread(QThread):
         """Called from the main (UI) thread to supply text and unblock the runner."""
         self._input_text = text
         self._input_event.set()
+
+    def _on_pause_callback(self, block_id: str, name: str) -> None:
+        """Called from the background thread when a PauseBlock is reached.
+        Emits pause_required and blocks until resume_pause() is called from the UI."""
+        self._pause_event.clear()
+        self.pause_required.emit(block_id, name)
+        while not self._pause_event.wait(timeout=0.1):
+            if self._runner.stop_event.is_set():
+                return
+
+    def resume_pause(self) -> None:
+        """Called from the main (UI) thread to unblock a paused runner."""
+        self._pause_event.set()

@@ -53,6 +53,21 @@ BLOCK_META: dict[str, dict] = {
         "desc":   "Shows received messages in the output panel",
         "colour": "#16a085",
     },
+    "start": {
+        "label":  "Start",
+        "desc":   "Emits a trigger impulse to begin the pipeline",
+        "colour": "#2ecc71",
+    },
+    "pause": {
+        "label":  "Pause",
+        "desc":   "Halts pipeline until the user clicks Resume",
+        "colour": "#f39c12",
+    },
+    "stop": {
+        "label":  "Stop",
+        "desc":   "Terminates pipeline execution immediately",
+        "colour": "#c0392b",
+    },
 }
 
 

@@ -50,6 +50,9 @@ ACCENT: dict[str, str] = {
     "splitter":   "#e67e22",
     "combine":    "#27ae60",
     "display":    "#16a085",
+    "start":      "#2ecc71",
+    "pause":      "#f39c12",
+    "stop":       "#c0392b",
 }
 ACCENT_DEFAULT  = "#555566"
 BODY_COLOUR     = QColor("#2a2a3e")

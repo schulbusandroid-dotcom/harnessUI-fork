@@ -43,6 +43,7 @@ from harness_core.task_manager import TaskManager
 StatusCallback        = Callable[[str, str, str | None], None]
 DisplayCallback       = Callable[[str, str, list, bool], None]
 InputRequiredCallback = Callable[[str, str], str]
+PauseCallback         = Callable[[str, str], None]
 
 
 class RunnerError(Exception):
@@ -65,6 +66,8 @@ class PipelineRunner:
     on_input_required : callback(block_id, name) -> str, called when a
                       UserInputBlock with empty user_text is about to run;
                       should block until the user supplies text (or empty)
+    on_pause        : callback(block_id, name), called when a PauseBlock is
+                      reached; should block until the user clicks Resume
     task_manager    : optional TaskManager; auto-created if not provided
     stop_event      : threading.Event; set this to request a clean stop
     resume          : if True, blocks already "done" in task_manager are skipped
@@ -79,6 +82,7 @@ class PipelineRunner:
         on_status: StatusCallback | None = None,
         on_display: DisplayCallback | None = None,
         on_input_required: InputRequiredCallback | None = None,
+        on_pause: PauseCallback | None = None,
         task_manager: TaskManager | None = None,
         stop_event: threading.Event | None = None,
         resume: bool = False,
@@ -90,7 +94,9 @@ class PipelineRunner:
         self.on_status          = on_status
         self.on_display         = on_display
         self.on_input_required  = on_input_required
-        self.stop_event         = stop_event
+        self.on_pause           = on_pause
+        # Always ensure stop_event is a real Event so stop_block can set it
+        self.stop_event         = stop_event if stop_event is not None else threading.Event()
         self.resume          = resume
 
         self.task_manager = task_manager or TaskManager(
@@ -216,6 +222,22 @@ class PipelineRunner:
             and self.on_input_required
         ):
             block.user_text = self.on_input_required(block.block_id, block.name)
+
+        # Pause block: suspend execution until the user resumes
+        if block.BLOCK_TYPE == "pause" and self.on_pause:
+            self._set_status(block.block_id, "running")
+            self.on_pause(block.block_id, block.name)
+            # on_pause is a blocking call; if stop was requested while paused,
+            # the stop_event will already be set — the outer loop will handle it
+            if self.stop_event.is_set():
+                self._set_status(block.block_id, "skipped")
+                return False
+
+        # Stop block: mark done then signal all subsequent blocks to be skipped
+        if block.BLOCK_TYPE == "stop":
+            self._set_status(block.block_id, "done")
+            self.stop_event.set()
+            return True
 
         self._set_status(block.block_id, "running")
         inputs = self._gather_inputs(block)

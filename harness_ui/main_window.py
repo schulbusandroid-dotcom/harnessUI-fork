@@ -116,6 +116,7 @@ class MainWindow(QMainWindow):
         self.scene.selectionChanged.connect(self._on_selection_changed)
         self.task_panel.run_btn.clicked.connect(self._on_run_or_stop)
         self.task_panel.resume_btn.clicked.connect(self._on_resume_requested)
+        self.task_panel.pause_resume_btn.clicked.connect(self._on_pause_resume_clicked)
 
         # ── Startup: check for incomplete task ────────────────────────
         self._check_resume_available()
@@ -372,6 +373,7 @@ class MainWindow(QMainWindow):
         self._run_thread.run_error.connect(self._on_run_error)
         self._run_thread.display_updated.connect(self._on_display_updated)
         self._run_thread.input_required.connect(self._on_input_required)
+        self._run_thread.pause_required.connect(self._on_pipeline_paused)
 
         self._running = True
         self.task_panel.show_resume_button(False)
@@ -419,6 +421,18 @@ class MainWindow(QMainWindow):
         self._stop_event = None
         QMessageBox.critical(self, "Pipeline Error", message)
         self.statusBar().showMessage("Pipeline error — see dialog.")
+
+    def _on_pipeline_paused(self, block_id: str, block_name: str) -> None:
+        """Called when a PauseBlock is reached — show the Resume button."""
+        self.task_panel.show_pause_resume_button(True)
+        self.statusBar().showMessage(f"Pipeline paused at '{block_name}' — click Resume to continue.")
+
+    def _on_pause_resume_clicked(self) -> None:
+        """Resume a pipeline that is waiting at a pause_block."""
+        self.task_panel.show_pause_resume_button(False)
+        if self._run_thread:
+            self._run_thread.resume_pause()
+        self.statusBar().showMessage(f"Resuming pipeline '{self._pipeline.name}'…")
 
     def _on_input_required(self, block_id: str, block_name: str) -> None:
         """Show a prompt dialog when an empty UserInputBlock fires at runtime."""
