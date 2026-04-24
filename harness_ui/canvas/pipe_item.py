@@ -125,4 +125,4 @@ class PipeItem(QGraphicsPathItem):
             pen = QPen(COL_NORMAL, PIPE_WIDTH)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         self.setPen(pen)
-        self.setBrush(Qt.BrushStyle.NoBrush)
+        self.setBrush(QColor(0, 0, 0, 0))
