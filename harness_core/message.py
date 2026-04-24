@@ -30,7 +30,7 @@ from typing import Any
 # Message
 # ---------------------------------------------------------------------------
 
-VALID_ROLES = {"user", "assistant", "system"}
+VALID_ROLES = {"user", "assistant", "system", "tool"}
 
 
 @dataclass
@@ -66,6 +66,9 @@ class Message:
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     tags: list[str] = field(default_factory=list)
     message_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    # Tool-calling fields (only set on tool-protocol messages)
+    tool_calls: list[dict] | None = None    # set on assistant messages that call tools
+    tool_call_id: str | None = None         # set on tool-result messages (role="tool")
 
     def __post_init__(self) -> None:
         if self.role not in VALID_ROLES:
@@ -74,16 +77,39 @@ class Message:
             )
         if not isinstance(self.content, str):
             raise TypeError(f"Message.content must be a str, got {type(self.content)}")
+        if self.role == "tool" and not self.tool_call_id:
+            raise ValueError(
+                "Message with role='tool' must have a non-empty tool_call_id"
+            )
+        if self.tool_calls is not None and self.role != "assistant":
+            raise ValueError(
+                f"tool_calls may only be set on role='assistant' messages, got role={self.role!r}"
+            )
 
     # ------------------------------------------------------------------
     # Convenience
     # ------------------------------------------------------------------
 
-    def to_api_dict(self) -> dict[str, str]:
+    def to_api_dict(self) -> dict[str, Any]:
         """
         Return a minimal dict suitable for sending to an LLM API.
-        Only includes 'role' and 'content' — no internal metadata.
+        Handles three shapes:
+          - tool result   : role + tool_call_id + content
+          - tool call     : role + content (None) + tool_calls list
+          - plain message : role + content
         """
+        if self.role == "tool":
+            return {
+                "role": "tool",
+                "tool_call_id": self.tool_call_id,
+                "content": self.content,
+            }
+        if self.tool_calls is not None:
+            return {
+                "role": self.role,
+                "content": self.content or None,
+                "tool_calls": self.tool_calls,
+            }
         return {"role": self.role, "content": self.content}
 
     def with_tag(self, tag: str) -> "Message":
@@ -99,7 +125,7 @@ class Message:
     # ------------------------------------------------------------------
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "message_id": self.message_id,
             "role": self.role,
             "content": self.content,
@@ -107,6 +133,11 @@ class Message:
             "timestamp": self.timestamp,
             "tags": self.tags,
         }
+        if self.tool_calls is not None:
+            d["tool_calls"] = self.tool_calls
+        if self.tool_call_id is not None:
+            d["tool_call_id"] = self.tool_call_id
+        return d
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Message":
@@ -117,9 +148,17 @@ class Message:
             timestamp=data.get("timestamp", datetime.now(timezone.utc).isoformat()),
             tags=data.get("tags", []),
             message_id=data.get("message_id", str(uuid.uuid4())),
+            tool_calls=data.get("tool_calls"),
+            tool_call_id=data.get("tool_call_id"),
         )
 
     def __repr__(self) -> str:
+        if self.tool_calls is not None:
+            names = [tc.get("function", {}).get("name", "?") for tc in self.tool_calls]
+            return f"<Message [assistant/tool_calls] calls={names} from={self.source_block[:8]}>"
+        if self.role == "tool":
+            preview = self.content[:30].replace("\n", " ")
+            return f"<Message [tool] id={self.tool_call_id} {preview!r} from={self.source_block[:8]}>"
         preview = self.content[:40].replace("\n", " ")
         return f"<Message [{self.role}] {preview!r} from={self.source_block[:8]}>"
 
