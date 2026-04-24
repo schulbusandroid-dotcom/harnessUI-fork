@@ -73,6 +73,29 @@ class CanvasView(QGraphicsView):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
             return
+
+        if event.button() == Qt.MouseButton.LeftButton:
+            from harness_ui.canvas.node_item import NodeItem
+            scene_pos = self.mapToScene(event.position().toPoint())
+            item = self._scene.itemAt(scene_pos, self.transform())
+
+            if self._scene._drawing:
+                # Finish on input node, cancel on anything else.
+                if isinstance(item, NodeItem):
+                    self._scene.finish_pipe_draw(item)
+                else:
+                    self._scene.cancel_pipe_draw()
+                self.setCursor(Qt.CursorShape.ArrowCursor)
+                event.accept()
+                return
+
+            if isinstance(item, NodeItem) and item.kind == "output":
+                # Begin drawing; do NOT call super() so BlockItem won't drag.
+                self._scene.begin_pipe_draw(item)
+                self.setCursor(Qt.CursorShape.CrossCursor)
+                event.accept()
+                return
+
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -139,6 +162,7 @@ class CanvasView(QGraphicsView):
 
         elif key == Qt.Key.Key_Escape:
             self._scene.cancel_pipe_draw()
+            self.setCursor(Qt.CursorShape.ArrowCursor)
 
         else:
             super().keyPressEvent(event)
