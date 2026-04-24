@@ -405,6 +405,7 @@ class PipelineRunner:
             try:
                 output = block.run(inputs)
                 block._last_output = output
+                block.execution_count += 1
                 self._set_status(block.block_id, "done")
                 return True
 

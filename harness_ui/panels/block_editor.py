@@ -143,6 +143,7 @@ class BlockEditorPanel(QWidget):
             self._info_label("Stops all pipeline activity immediately.")
 
         self._inner_layout.addStretch()
+        self._add_execution_count(b)
 
     def _agent_fields(self, b, form: QFormLayout) -> None:
         url_edit = self._line_edit(b.endpoint_url)
@@ -294,6 +295,19 @@ class BlockEditorPanel(QWidget):
         self._inner_layout.setContentsMargins(10, 10, 10, 10)
         self._inner_layout.setSpacing(8)
         self._scroll.setWidget(self._inner)
+
+    def _add_execution_count(self, b: BaseBlock) -> None:
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("color: #333344;")
+        self._inner_layout.addWidget(sep)
+
+        count = getattr(b, "execution_count", 0)
+        lbl = QLabel(f"Times run: {count}")
+        lbl.setStyleSheet(
+            "color: #555566; font-size: 8pt; padding: 4px 0px;"
+        )
+        self._inner_layout.addWidget(lbl)
 
     def _info_label(self, text: str) -> None:
         lbl = QLabel(text)

@@ -43,6 +43,8 @@ class BaseBlock(ABC):
         # Canvas position — stored here so the UI can persist it
         self.canvas_x: float = 0.0
         self.canvas_y: float = 0.0
+        # Cumulative count of successful executions for this block instance
+        self.execution_count: int = 0
 
     # ------------------------------------------------------------------
     # Node lookup helpers
@@ -93,6 +95,7 @@ class BaseBlock(ABC):
             "name": self.name,
             "canvas_x": self.canvas_x,
             "canvas_y": self.canvas_y,
+            "execution_count": self.execution_count,
             "input_nodes": [n.to_dict() for n in self.input_nodes],
             "output_nodes": [n.to_dict() for n in self.output_nodes],
             **self._extra_to_dict(),
@@ -109,6 +112,7 @@ class BaseBlock(ABC):
         instance.name = data["name"]
         instance.canvas_x = data.get("canvas_x", 0.0)
         instance.canvas_y = data.get("canvas_y", 0.0)
+        instance.execution_count = data.get("execution_count", 0)
         instance.input_nodes = [Node.from_dict(n) for n in data.get("input_nodes", [])]
         instance.output_nodes = [Node.from_dict(n) for n in data.get("output_nodes", [])]
         instance._extra_from_dict(data)
