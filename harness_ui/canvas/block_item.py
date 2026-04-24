@@ -45,14 +45,15 @@ NODE_MARGIN_TOP  = TITLE_HEIGHT + 14
 
 # ── Colours ───────────────────────────────────────────────────────────────────
 ACCENT: dict[str, str] = {
-    "user_input": "#9b59b6",
-    "agent":      "#2980b9",
-    "splitter":   "#e67e22",
-    "combine":    "#27ae60",
-    "display":    "#16a085",
-    "start":      "#2ecc71",
-    "pause":      "#f39c12",
-    "stop":       "#c0392b",
+    "user_input":      "#9b59b6",
+    "agent":           "#2980b9",
+    "splitter":        "#e67e22",
+    "combine":         "#27ae60",
+    "display":         "#16a085",
+    "start":           "#2ecc71",
+    "pause":           "#f39c12",
+    "stop":            "#c0392b",
+    "loop_controller": "#8e44ad",   # deep purple — visually distinct loop anchor
 }
 ACCENT_DEFAULT  = "#555566"
 BODY_COLOUR     = QColor("#2a2a3e")
@@ -82,6 +83,7 @@ class BlockItem(QGraphicsItem):
         super().__init__(parent)
         self._block = block
         self._status = "pending"
+        self._loop_badge: str = ""   # e.g. "3 / 10" shown on LoopControllerBlock
         self._node_items: dict[str, NodeItem] = {}   # node_id -> NodeItem
 
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
@@ -114,6 +116,11 @@ class BlockItem(QGraphicsItem):
     def set_status(self, status: str) -> None:
         """Update the visual tint to reflect execution status."""
         self._status = status
+        self.update()
+
+    def set_loop_badge(self, iteration: int, max_iterations: int) -> None:
+        """Display the current loop iteration count on a LoopControllerBlock."""
+        self._loop_badge = f"{iteration} / {max_iterations}"
         self.update()
 
     def node_items(self) -> list[NodeItem]:
@@ -222,6 +229,18 @@ class BlockItem(QGraphicsItem):
                 QRectF(BLOCK_WIDTH // 2, y - 6, BLOCK_WIDTH // 2 - 14, 14),
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                 node.label,
+            )
+
+        # Loop iteration badge (only for LoopControllerBlock while running)
+        if self._loop_badge and self._block.BLOCK_TYPE == "loop_controller":
+            badge_rect = QRectF(0, rect.height() - 18, BLOCK_WIDTH, 16)
+            painter.setPen(QColor("#e67e22"))
+            font4 = QFont("Segoe UI", 7, QFont.Weight.Bold)
+            painter.setFont(font4)
+            painter.drawText(
+                badge_rect,
+                Qt.AlignmentFlag.AlignCenter,
+                f"iter {self._loop_badge}",
             )
 
     # ------------------------------------------------------------------

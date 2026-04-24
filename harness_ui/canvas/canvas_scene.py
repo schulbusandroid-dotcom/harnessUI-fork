@@ -20,7 +20,7 @@ from PyQt6.QtGui import QColor
 from harness_core.pipeline import Pipeline
 from harness_core.blocks.base_block import BaseBlock
 from harness_core.blocks.connector_pipe import ConnectorPipe
-from harness_core.graph import auto_layout
+from harness_core.graph import auto_layout, find_back_edge_ids
 from .block_item import BlockItem
 from .node_item import NodeItem
 from .pipe_item import PipeItem
@@ -99,6 +99,7 @@ class CanvasScene(QGraphicsScene):
         p_item = PipeItem(pipe.pipe_id, src_node, tgt_node)
         self._pipe_items[pipe.pipe_id] = p_item
         self.addItem(p_item)
+        self._refresh_back_edges()
         return p_item
 
     def remove_pipe(self, pipe_id: str) -> None:
@@ -107,6 +108,7 @@ class CanvasScene(QGraphicsScene):
         if item:
             self.removeItem(item)
         self.pipeline.remove_pipe(pipe_id)
+        self._refresh_back_edges()
 
     # ------------------------------------------------------------------
     # Undoable operations — go through CommandStack when available
@@ -267,6 +269,7 @@ class CanvasScene(QGraphicsScene):
             self.add_block(block)
         for pipe in pipeline.pipes.values():
             self.add_pipe(pipe)
+        self._refresh_back_edges()
 
     def sync_positions(self) -> None:
         """Write each BlockItem's scene pos back to block.canvas_x/y."""
@@ -290,6 +293,24 @@ class CanvasScene(QGraphicsScene):
         """Reset all block tints to pending (called before a new run)."""
         for item in self._block_items.values():
             item.set_status("pending")
+            item.set_loop_badge(0, 0)   # clear any iteration badges
+
+    def set_loop_iteration(
+        self, block_id: str, iteration: int, max_iterations: int
+    ) -> None:
+        """Update the iteration badge on a LoopControllerBlock during a run."""
+        item = self._block_items.get(block_id)
+        if item:
+            item.set_loop_badge(iteration, max_iterations)
+
+    def _refresh_back_edges(self) -> None:
+        """Recompute which pipes are back-edges and update their visual style."""
+        try:
+            back_ids = find_back_edge_ids(self.pipeline)
+        except Exception:
+            return
+        for pipe_id, p_item in self._pipe_items.items():
+            p_item.set_back_edge(pipe_id in back_ids)
 
     # ------------------------------------------------------------------
     # Mouse events
