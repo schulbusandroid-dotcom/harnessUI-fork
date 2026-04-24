@@ -24,6 +24,9 @@ from harness_core.blocks.user_input_block import UserInputBlock
 from harness_core.blocks.splitter_block import SplitterBlock
 from harness_core.blocks.combine_block import CombineBlock
 from harness_core.blocks.display_block import DisplayBlock
+from harness_core.blocks.start_block import StartBlock
+from harness_core.blocks.pause_block import PauseBlock
+from harness_core.blocks.stop_block import StopBlock
 
 # Registry dict: type_string -> class
 _REGISTRY: dict[str, Type[BaseBlock]] = {}
@@ -63,3 +66,6 @@ register(UserInputBlock)
 register(SplitterBlock)
 register(CombineBlock)
 register(DisplayBlock)
+register(StartBlock)
+register(PauseBlock)
+register(StopBlock)
