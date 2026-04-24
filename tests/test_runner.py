@@ -287,3 +287,122 @@ class TestRunnerResults:
         results = runner.results()
         assert inp.block_id in results
         assert any("Result test" in m.content for m in results[inp.block_id])
+
+
+# ---------------------------------------------------------------------------
+# Loop execution
+# ---------------------------------------------------------------------------
+
+from harness_core.blocks.loop_controller_block import LoopControllerBlock
+from harness_core.runner import LoopIterationCallback
+
+
+def _build_loop_pipeline(max_iterations=3):
+    """
+    UserInput → LoopController → PassThrough → LoopController (back-edge)
+                              ↘ exit (no downstream for simplicity)
+
+    Returns (pipeline, entry, loop_ctrl, body).
+    """
+    p      = Pipeline(name="Loop")
+    entry  = UserInputBlock(name="Entry")
+    entry.user_text = "seed"
+    lc     = LoopControllerBlock(name="LC", max_iterations=max_iterations)
+    body   = PassThroughBlock(name="Body")
+
+    for b in [entry, lc, body]:
+        p.add_block(b)
+
+    p.add_pipe(ConnectorPipe(
+        entry.block_id, entry.output_nodes[0].node_id,
+        lc.block_id,    lc.input_nodes[0].node_id,
+    ))
+    # LoopController loop-body → Body
+    p.add_pipe(ConnectorPipe(
+        lc.block_id,   lc.output_nodes[0].node_id,
+        body.block_id, body.input_nodes[0].node_id,
+    ))
+    # Body → LoopController (back-edge)
+    p.add_pipe(ConnectorPipe(
+        body.block_id, body.output_nodes[0].node_id,
+        lc.block_id,   lc.input_nodes[0].node_id,
+    ))
+
+    return p, entry, lc, body
+
+
+class TestLoopExecution:
+    def test_loop_runs_n_iterations(self, tmp_path):
+        n = 4
+        p, entry, lc, body = _build_loop_pipeline(max_iterations=n)
+        runner = _make_runner(p, tmp_path=tmp_path)
+        result = runner.run()
+        # LoopController runs n+1 times (n body passes + 1 exit call)
+        assert lc.current_iteration == n + 1
+        # Body ran n times
+        assert body._call_count == n
+
+    def test_loop_all_blocks_done_after_run(self, tmp_path):
+        p, entry, lc, body = _build_loop_pipeline(max_iterations=2)
+        runner = _make_runner(p, tmp_path=tmp_path)
+        runner.run()
+        assert runner.get_status(entry.block_id) == "done"
+        assert runner.get_status(lc.block_id)    == "done"
+        assert runner.get_status(body.block_id)  == "done"
+
+    def test_loop_iteration_callback_fires(self, tmp_path):
+        iterations: list[tuple[int, int]] = []
+        def on_iter(block_id, iteration, max_iter):
+            iterations.append((iteration, max_iter))
+
+        n = 3
+        p, entry, lc, body = _build_loop_pipeline(max_iterations=n)
+        tm = TaskManager(p.pipeline_id, tasks_dir=str(tmp_path))
+        runner = PipelineRunner(
+            p, max_retries=0, retry_delay=0,
+            on_loop_iteration=on_iter, task_manager=tm,
+        )
+        runner.run()
+        # Callback fires once per iteration (including the exit iteration)
+        assert len(iterations) == n + 1
+        assert iterations[0] == (1, n)
+        assert iterations[-1] == (n + 1, n)
+
+    def test_loop_inside_linear_pipeline(self, tmp_path):
+        """prefix → [loop] → suffix all run correctly."""
+        p, entry, lc, body = _build_loop_pipeline(max_iterations=2)
+        suffix = PassThroughBlock(name="Suffix")
+        p.add_block(suffix)
+        # Wire loop exit to suffix (through LoopController exit node)
+        p.add_pipe(ConnectorPipe(
+            lc.block_id,     lc.output_nodes[1].node_id,
+            suffix.block_id, suffix.input_nodes[0].node_id,
+        ))
+        runner = _make_runner(p, tmp_path=tmp_path)
+        result = runner.run()
+        assert result is True
+        assert runner.get_status(suffix.block_id) == "done"
+
+    def test_loop_messages_flow_through_body(self, tmp_path):
+        """Messages sent into the loop should pass through the body block."""
+        p, entry, lc, body = _build_loop_pipeline(max_iterations=1)
+        runner = _make_runner(p, tmp_path=tmp_path)
+        runner.run()
+        body_output = runner._get_block_output(body.block_id)
+        # Body's PassThroughBlock appends its own message; check it ran
+        assert any("[Body] processed" in m.content for m in body_output)
+
+    def test_invalid_pipeline_cycle_raises(self, tmp_path):
+        """A cycle without a LoopControllerBlock should raise RunnerError."""
+        p = Pipeline()
+        a = UserInputBlock(name="A")
+        b = UserInputBlock(name="B")
+        a.user_text = "x"; b.user_text = "y"
+        p.add_block(a); p.add_block(b)
+        p.add_pipe(ConnectorPipe(a.block_id, a.output_nodes[0].node_id,
+                                 b.block_id, b.input_nodes[0].node_id))
+        p.add_pipe(ConnectorPipe(b.block_id, b.output_nodes[0].node_id,
+                                 a.block_id, a.input_nodes[0].node_id))
+        runner = _make_runner(p, tmp_path=tmp_path)
+        with pytest.raises(RunnerError, match="structural"):
+            runner.run()

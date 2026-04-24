@@ -38,12 +38,16 @@ class ConnectorPipe:
         target_block_id: str,
         target_node_id: str,
         pipe_id: str | None = None,
+        is_back_edge: bool = False,
     ):
         self.pipe_id: str = pipe_id or str(uuid.uuid4())
         self.source_block_id: str = source_block_id
         self.source_node_id: str = source_node_id
         self.target_block_id: str = target_block_id
         self.target_node_id: str = target_node_id
+        # True when this pipe forms the backward arc of a loop cycle.
+        # Set by graph analysis; not persisted (recomputed on load).
+        self.is_back_edge: bool = is_back_edge
         # Runtime data — cleared between runs, not persisted to disk
         self.messages: list[Message] = []
 
