@@ -1,0 +1,106 @@
+{
+  "pipeline_id": "d8618dd8-66bf-4ec2-a5dd-2f18a482fe49",
+  "name": "Math Assistant",
+  "blocks": [
+    {
+      "block_id": "32712eb0-4de7-466d-a403-fda39cdaa7c0",
+      "block_type": "user_input",
+      "name": "Your Question",
+      "canvas_x": 80,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "7c565b62-9e12-446e-8026-af9b111017c1",
+          "label": "messages in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "d2fd273e-3d9c-4e27-bb26-7699a6c201d0",
+          "label": "text out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "user_text": "What is 1234 * 5678?",
+      "remember_message": true
+    },
+    {
+      "block_id": "042cb10b-a758-47c2-88d5-7e3186d8bdd6",
+      "block_type": "agent",
+      "name": "Math Agent",
+      "canvas_x": 380,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "447d0073-791b-4f34-a28e-acca5d5d9d2e",
+          "label": "messages in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "e6fc20e0-1fe8-47ee-89f6-280cea221dbd",
+          "label": "messages out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "endpoint_url": "http://localhost:1234/v1",
+      "model_name": "local-model",
+      "system_prompt": "You are a helpful math assistant. Always use the math_evaluate tool to compute arithmetic \u2014 never calculate in your head.",
+      "input_n": 0,
+      "output_n": 0,
+      "enabled_tools": [
+        "math_evaluate"
+      ],
+      "tool_max_iterations": 10
+    },
+    {
+      "block_id": "5da50130-cedb-4b87-9716-912cf5a88e82",
+      "block_type": "display",
+      "name": "Answer",
+      "canvas_x": 680,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "f96936e8-6739-42e9-a13f-aa9746d4f393",
+          "label": "in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "6f2c00ad-abd6-4b8e-9cfa-0082929028e9",
+          "label": "out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "show_full_json": false
+    }
+  ],
+  "pipes": [
+    {
+      "pipe_id": "5ff38c15-05ab-4143-9dfb-4bd515bd38b7",
+      "source_block_id": "32712eb0-4de7-466d-a403-fda39cdaa7c0",
+      "source_node_id": "d2fd273e-3d9c-4e27-bb26-7699a6c201d0",
+      "target_block_id": "042cb10b-a758-47c2-88d5-7e3186d8bdd6",
+      "target_node_id": "447d0073-791b-4f34-a28e-acca5d5d9d2e"
+    },
+    {
+      "pipe_id": "9a2ebf56-42e4-4cf2-b46d-cd286cada506",
+      "source_block_id": "042cb10b-a758-47c2-88d5-7e3186d8bdd6",
+      "source_node_id": "e6fc20e0-1fe8-47ee-89f6-280cea221dbd",
+      "target_block_id": "5da50130-cedb-4b87-9716-912cf5a88e82",
+      "target_node_id": "f96936e8-6739-42e9-a13f-aa9746d4f393"
+    }
+  ]
+}

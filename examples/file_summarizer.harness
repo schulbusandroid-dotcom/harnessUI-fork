@@ -1,0 +1,106 @@
+{
+  "pipeline_id": "d34081d4-3137-4e5c-824b-fa3cfee5de5d",
+  "name": "File Summarizer",
+  "blocks": [
+    {
+      "block_id": "3290eb2c-5a60-486a-8b89-b2622909b32f",
+      "block_type": "user_input",
+      "name": "File Path",
+      "canvas_x": 80,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "062d0df0-25ac-46fd-9bbe-f546b0bf77c8",
+          "label": "messages in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "87fe4453-b6d1-473f-bc38-e2aa015e1ef3",
+          "label": "text out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "user_text": "Summarize the file at path: /path/to/your/file.txt",
+      "remember_message": true
+    },
+    {
+      "block_id": "05f93565-fe5c-443e-9966-13906bb528ee",
+      "block_type": "agent",
+      "name": "Summarizer Agent",
+      "canvas_x": 380,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "a230bcf9-05e7-415e-9e81-0243d70186db",
+          "label": "messages in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "ed68f80c-1031-42cc-a590-280f5d2b0dab",
+          "label": "messages out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "endpoint_url": "http://localhost:1234/v1",
+      "model_name": "local-model",
+      "system_prompt": "You are a helpful assistant that summarizes text files. Use the read_file tool to read the file the user specifies, then provide a concise summary of its contents.",
+      "input_n": 0,
+      "output_n": 0,
+      "enabled_tools": [
+        "read_file"
+      ],
+      "tool_max_iterations": 10
+    },
+    {
+      "block_id": "504983c6-2b68-40e1-a84b-159ae55e62ea",
+      "block_type": "display",
+      "name": "Summary",
+      "canvas_x": 680,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "94e1f1d5-ccfe-4008-8cf6-7440da9b8555",
+          "label": "in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "c1c3ec39-6f99-4e39-a667-13e5ca91351b",
+          "label": "out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "show_full_json": false
+    }
+  ],
+  "pipes": [
+    {
+      "pipe_id": "05f06364-ba20-44c7-a0cc-7e75ecd72a7d",
+      "source_block_id": "3290eb2c-5a60-486a-8b89-b2622909b32f",
+      "source_node_id": "87fe4453-b6d1-473f-bc38-e2aa015e1ef3",
+      "target_block_id": "05f93565-fe5c-443e-9966-13906bb528ee",
+      "target_node_id": "a230bcf9-05e7-415e-9e81-0243d70186db"
+    },
+    {
+      "pipe_id": "7e138dc8-6643-477c-a86a-4f9773aa63ef",
+      "source_block_id": "05f93565-fe5c-443e-9966-13906bb528ee",
+      "source_node_id": "ed68f80c-1031-42cc-a590-280f5d2b0dab",
+      "target_block_id": "504983c6-2b68-40e1-a84b-159ae55e62ea",
+      "target_node_id": "94e1f1d5-ccfe-4008-8cf6-7440da9b8555"
+    }
+  ]
+}

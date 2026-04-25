@@ -1,0 +1,107 @@
+{
+  "pipeline_id": "682e267e-c4eb-4d95-bc61-df1b87aba9e2",
+  "name": "Iterative File Editor",
+  "blocks": [
+    {
+      "block_id": "7aba63ae-9d39-44fb-a850-f400da9bfeab",
+      "block_type": "user_input",
+      "name": "Edit Instructions",
+      "canvas_x": 80,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "da29eb58-aee4-462c-a3f6-36a5212c9d20",
+          "label": "messages in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "9d76226d-0152-463e-ba48-d19c0e71a7ac",
+          "label": "text out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "user_text": "Read /path/to/file.txt, improve its clarity, and write it back.",
+      "remember_message": true
+    },
+    {
+      "block_id": "b7683b9f-b001-4e57-abd8-62d08fc043d5",
+      "block_type": "agent",
+      "name": "Editor Agent",
+      "canvas_x": 380,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "d17339b2-3402-4c8f-a779-daad707ef606",
+          "label": "messages in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "a53c14e1-66be-49ee-8c85-5e919875cfa4",
+          "label": "messages out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "endpoint_url": "http://localhost:1234/v1",
+      "model_name": "local-model",
+      "system_prompt": "You are a precise text editor. When asked to edit a file: first read it with read_file, make the requested improvements, then write the result back with write_file. Report what you changed after writing.",
+      "input_n": 0,
+      "output_n": 0,
+      "enabled_tools": [
+        "read_file",
+        "write_file"
+      ],
+      "tool_max_iterations": 5
+    },
+    {
+      "block_id": "cfe36a92-b150-46f1-9891-aaa852d1287f",
+      "block_type": "display",
+      "name": "Edit Report",
+      "canvas_x": 680,
+      "canvas_y": 200,
+      "execution_count": 0,
+      "input_nodes": [
+        {
+          "node_id": "91d27b85-b32f-4587-8e89-d3e623e13268",
+          "label": "in",
+          "kind": "input",
+          "multi": false
+        }
+      ],
+      "output_nodes": [
+        {
+          "node_id": "5809310c-0741-40c4-b87b-22624f204329",
+          "label": "out",
+          "kind": "output",
+          "multi": false
+        }
+      ],
+      "show_full_json": false
+    }
+  ],
+  "pipes": [
+    {
+      "pipe_id": "47d27ba7-2d66-406a-afb2-5164c8cd7f24",
+      "source_block_id": "7aba63ae-9d39-44fb-a850-f400da9bfeab",
+      "source_node_id": "9d76226d-0152-463e-ba48-d19c0e71a7ac",
+      "target_block_id": "b7683b9f-b001-4e57-abd8-62d08fc043d5",
+      "target_node_id": "d17339b2-3402-4c8f-a779-daad707ef606"
+    },
+    {
+      "pipe_id": "73e72aa8-1215-4e8d-8c82-534be1f7a50f",
+      "source_block_id": "b7683b9f-b001-4e57-abd8-62d08fc043d5",
+      "source_node_id": "a53c14e1-66be-49ee-8c85-5e919875cfa4",
+      "target_block_id": "cfe36a92-b150-46f1-9891-aaa852d1287f",
+      "target_node_id": "91d27b85-b32f-4587-8e89-d3e623e13268"
+    }
+  ]
+}
