@@ -388,6 +388,10 @@ class PipelineRunner:
         if isinstance(block, AgentBlock) and block.enabled_tools:
             block._on_permission_required = self.on_permission_required
 
+        from harness_core.blocks.decider_block import DeciderBlock
+        if isinstance(block, DeciderBlock) and block.enabled_tools:
+            block._on_permission_required = self.on_permission_required
+
         from harness_core.blocks.user_input_block import UserInputBlock
         _clear_user_text_after_run = False
         if isinstance(block, UserInputBlock) and self.on_input_required:
@@ -407,6 +411,15 @@ class PipelineRunner:
         if block.BLOCK_TYPE == "stop":
             self._set_status(block.block_id, "done")
             self.stop_event.set()
+            return True
+
+        # Dead-branch skip: if every incoming pipe is empty the block sits on
+        # the unchosen side of a DeciderBlock (or a cascaded empty path).
+        # Produce empty outputs and mark done without calling block.run().
+        incoming = self.pipeline.pipes_into(block.block_id)
+        if incoming and all(not p.messages for p in incoming):
+            block._last_output = {n.node_id: [] for n in block.output_nodes}
+            self._set_status(block.block_id, "done")
             return True
 
         self._set_status(block.block_id, "running")

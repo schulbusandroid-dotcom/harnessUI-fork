@@ -68,6 +68,11 @@ BLOCK_META: dict[str, dict] = {
         "desc":   "Terminates pipeline execution immediately",
         "colour": "#c0392b",
     },
+    "decider": {
+        "label":  "Decider",
+        "desc":   "Agent decides which of two paths to take",
+        "colour": "#8e44ad",
+    },
 }
 
 

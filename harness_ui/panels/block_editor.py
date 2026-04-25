@@ -134,6 +134,8 @@ class BlockEditorPanel(QWidget):
             self._info_label("Halts pipeline execution.\nClick Resume in the Run panel to continue.")
         elif b.BLOCK_TYPE == "loop_controller":
             self._loop_controller_fields(b, form)
+        elif b.BLOCK_TYPE == "decider":
+            self._decider_fields(b, form)
         elif b.BLOCK_TYPE == "stop":
             self._info_label("Stops all pipeline activity immediately.")
 
@@ -329,6 +331,47 @@ class BlockEditorPanel(QWidget):
         spin.setStyleSheet(self._input_style())
         spin.valueChanged.connect(lambda v: setattr(b, "max_iterations", v))
         form.addRow(self._label("Max Iterations"), spin)
+
+    def _decider_fields(self, b, form: QFormLayout) -> None:
+        url_edit = self._line_edit(b.endpoint_url)
+        url_edit.textChanged.connect(lambda v: setattr(b, "endpoint_url", v))
+        form.addRow(self._label("Endpoint URL"), url_edit)
+
+        model_edit = self._line_edit(b.model_name)
+        model_edit.textChanged.connect(lambda v: setattr(b, "model_name", v))
+        form.addRow(self._label("Model"), model_edit)
+
+        sp_label = self._label("System Prompt")
+        sp_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        sp_edit = QTextEdit(b.system_prompt)
+        sp_edit.setFixedHeight(80)
+        sp_edit.setStyleSheet(self._input_style())
+        sp_edit.textChanged.connect(lambda: setattr(b, "system_prompt", sp_edit.toPlainText()))
+        form.addRow(sp_label, sp_edit)
+
+        dp_label = self._label("Decision Prompt")
+        dp_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        dp_edit = QTextEdit(b.decision_prompt)
+        dp_edit.setFixedHeight(70)
+        dp_edit.setStyleSheet(self._input_style())
+        dp_edit.setToolTip(
+            "Appended as the final user message.\n"
+            "Must instruct the model to reply with PATH_A or PATH_B."
+        )
+        dp_edit.textChanged.connect(lambda: setattr(b, "decision_prompt", dp_edit.toPlainText()))
+        form.addRow(dp_label, dp_edit)
+
+        input_spin = QSpinBox()
+        input_spin.setRange(0, 500)
+        input_spin.setValue(b.input_n)
+        input_spin.setSuffix(" msgs")
+        input_spin.setSpecialValueText("all")
+        input_spin.setToolTip("Messages sent to the LLM for context (0 = all)")
+        input_spin.setStyleSheet(self._input_style())
+        input_spin.valueChanged.connect(lambda v: setattr(b, "input_n", v))
+        form.addRow(self._label("Input Limit"), input_spin)
+
+        self._agent_tool_fields(b)
 
     def _display_fields(self, b, form: QFormLayout) -> None:
         chk = QCheckBox("Show full JSON")
