@@ -45,12 +45,13 @@ from harness_core.graph import execution_plan, validate_pipeline
 from harness_core.task_manager import TaskManager
 
 
-StatusCallback        = Callable[[str, str, str | None], None]
-DisplayCallback       = Callable[[str, str, list, bool], None]
-InputRequiredCallback = Callable[[str, str], str]
-PauseCallback         = Callable[[str, str], None]
-LoopIterationCallback = Callable[[str, int, int], None]   # (block_id, iteration, max)
-StepGateCallback      = Callable[[str, str], None]        # (block_id, block_name) — blocks until allowed
+StatusCallback            = Callable[[str, str, str | None], None]
+DisplayCallback           = Callable[[str, str, list, bool], None]
+InputRequiredCallback     = Callable[[str, str], str]
+PauseCallback             = Callable[[str, str], None]
+LoopIterationCallback     = Callable[[str, int, int], None]   # (block_id, iteration, max)
+StepGateCallback          = Callable[[str, str], None]        # (block_id, block_name) — blocks until allowed
+PermissionRequiredCallback = Callable[[str, str, str, str], bool]  # (block_id, tool_name, description, details) -> allow
 
 
 class RunnerError(Exception):
@@ -89,21 +90,23 @@ class PipelineRunner:
         on_input_required: InputRequiredCallback | None = None,
         on_pause: PauseCallback | None = None,
         on_loop_iteration: LoopIterationCallback | None = None,
+        on_permission_required: PermissionRequiredCallback | None = None,
         task_manager: TaskManager | None = None,
         stop_event: threading.Event | None = None,
         resume: bool = False,
     ):
-        self.pipeline          = pipeline
-        self.max_retries       = max_retries
-        self.retry_delay       = retry_delay
-        self.stop_on_failure   = stop_on_failure
-        self.on_status         = on_status
-        self.on_display        = on_display
-        self.on_input_required = on_input_required
-        self.on_pause          = on_pause
-        self.on_loop_iteration = on_loop_iteration
-        self.stop_event        = stop_event if stop_event is not None else threading.Event()
-        self.resume            = resume
+        self.pipeline               = pipeline
+        self.max_retries            = max_retries
+        self.retry_delay            = retry_delay
+        self.stop_on_failure        = stop_on_failure
+        self.on_status              = on_status
+        self.on_display             = on_display
+        self.on_input_required      = on_input_required
+        self.on_pause               = on_pause
+        self.on_loop_iteration      = on_loop_iteration
+        self.on_permission_required = on_permission_required
+        self.stop_event             = stop_event if stop_event is not None else threading.Event()
+        self.resume                 = resume
         self.step_gate: StepGateCallback | None = None
 
         self.task_manager = task_manager or TaskManager(
@@ -380,6 +383,10 @@ class PipelineRunner:
             if self.stop_event.is_set():
                 self._set_status(block.block_id, "skipped")
                 return False
+
+        from harness_core.blocks.agent_block import AgentBlock
+        if isinstance(block, AgentBlock) and block.enabled_tools:
+            block._on_permission_required = self.on_permission_required
 
         from harness_core.blocks.user_input_block import UserInputBlock
         _clear_user_text_after_run = False
