@@ -50,13 +50,14 @@ class RunThread(QThread):
         The UI should show a dialog with the message and reset to idle.
     """
 
-    status_changed  = pyqtSignal(str, str, str)       # block_id, status, error
-    run_finished    = pyqtSignal(bool)                # success
-    run_error       = pyqtSignal(str)                 # error message
-    display_updated = pyqtSignal(str, str, object, bool)  # block_id, name, messages, show_full_json
-    input_required  = pyqtSignal(str, str)            # block_id, block_name
-    pause_required  = pyqtSignal(str, str)            # block_id, block_name
-    step_paused     = pyqtSignal(str, str)            # block_id, block_name — emitted when gate blocks
+    status_changed      = pyqtSignal(str, str, str)       # block_id, status, error
+    run_finished        = pyqtSignal(bool)                # success
+    run_error           = pyqtSignal(str)                 # error message
+    display_updated     = pyqtSignal(str, str, object, bool)  # block_id, name, messages, show_full_json
+    input_required      = pyqtSignal(str, str)            # block_id, block_name
+    pause_required      = pyqtSignal(str, str)            # block_id, block_name
+    step_paused         = pyqtSignal(str, str)            # block_id, block_name — emitted when gate blocks
+    permission_required = pyqtSignal(str, str, str, str)  # block_id, tool_name, description, details
 
     def __init__(self, runner: PipelineRunner, parent=None):
         super().__init__(parent)
@@ -68,15 +69,18 @@ class RunThread(QThread):
         self._at_gate     = False
         self._step_event  = threading.Event()
         self._play_event  = threading.Event()
+        self._permission_event  = threading.Event()
+        self._permission_result: bool = False
         # Wire the runner's callbacks to emit our signals.
         # This is set here rather than in MainWindow so the thread
         # owns the wiring and there is no risk of calling Qt from
         # a lambda that outlives the thread.
-        self._runner.on_status         = self._on_status_callback
-        self._runner.on_display        = self._on_display_callback
-        self._runner.on_input_required = self._on_input_required_callback
-        self._runner.on_pause          = self._on_pause_callback
-        self._runner.step_gate         = self._gate_callback
+        self._runner.on_status              = self._on_status_callback
+        self._runner.on_display             = self._on_display_callback
+        self._runner.on_input_required      = self._on_input_required_callback
+        self._runner.on_pause               = self._on_pause_callback
+        self._runner.on_permission_required = self._on_permission_required_callback
+        self._runner.step_gate              = self._gate_callback
 
     # ------------------------------------------------------------------
     # Thread entry point
@@ -144,6 +148,28 @@ class RunThread(QThread):
     def resume_pause(self) -> None:
         """Called from the main (UI) thread to unblock a paused runner."""
         self._pause_event.set()
+
+    def _on_permission_required_callback(
+        self,
+        block_id: str,
+        tool_name: str,
+        description: str,
+        details: str,
+    ) -> bool:
+        """Called from the background thread when a tool needs user approval.
+        Emits permission_required and blocks until grant_permission() is called."""
+        self._permission_event.clear()
+        self._permission_result = False
+        self.permission_required.emit(block_id, tool_name, description, details)
+        while not self._permission_event.wait(timeout=0.1):
+            if self._runner.stop_event and self._runner.stop_event.is_set():
+                return False
+        return self._permission_result
+
+    def grant_permission(self, allow: bool) -> None:
+        """Called from the main (UI) thread to approve or deny a tool action."""
+        self._permission_result = allow
+        self._permission_event.set()
 
     # ------------------------------------------------------------------
     # Step-by-step controls (called from the UI thread)
