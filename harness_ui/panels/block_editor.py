@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLabel, QLineEdit, QTextEdit, QSpinBox,
     QComboBox, QPushButton, QFrame, QSizePolicy, QCheckBox,
+    QScrollArea,
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
@@ -178,6 +179,118 @@ class BlockEditorPanel(QWidget):
         output_spin.setStyleSheet(self._input_style())
         output_spin.valueChanged.connect(lambda v: setattr(b, "output_n", v))
         form.addRow(self._label("Output Limit"), output_spin)
+
+        self._agent_tool_fields(b)
+
+    def _agent_tool_fields(self, b) -> None:
+        """Tool checklist + permission overrides + max-iterations for an AgentBlock."""
+        from harness_core.toolkit.tool_registry import tool_registry
+        from harness_core.toolkit.permission import PermissionLevel
+
+        _PERM_LABELS = [
+            ("Default",      None),
+            ("Always Allow", PermissionLevel.ALWAYS_ALLOW),
+            ("Ask Each Time", PermissionLevel.ASK_EACH_TIME),
+            ("Always Deny",  PermissionLevel.ALWAYS_DENY),
+        ]
+
+        # ── Section header ────────────────────────────────────────────
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("color: #333344;")
+        self._inner_layout.addWidget(sep)
+
+        hdr = QLabel("TOOLS")
+        hdr.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        hdr.setStyleSheet("color: #666677; letter-spacing: 1px;")
+        self._inner_layout.addWidget(hdr)
+
+        all_tools = tool_registry.all_tools()
+        if not all_tools:
+            self._info_label("No tools registered.")
+        else:
+            # Scroll area so the list doesn't overflow on small panels
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFixedHeight(min(32 * len(all_tools) + 8, 180))
+            scroll.setStyleSheet(
+                "QScrollArea { background: #252535; border: 1px solid #333344; border-radius: 3px; }"
+                "QScrollBar:vertical { width: 8px; background: #1e1e2e; }"
+                "QScrollBar::handle:vertical { background: #44445a; border-radius: 3px; }"
+            )
+            container = QWidget()
+            container.setStyleSheet("background: #252535;")
+            vbox = QVBoxLayout(container)
+            vbox.setContentsMargins(4, 4, 4, 4)
+            vbox.setSpacing(2)
+
+            for tool in all_tools:
+                row_w = QWidget()
+                row_w.setStyleSheet("background: transparent;")
+                row = QHBoxLayout(row_w)
+                row.setContentsMargins(0, 0, 0, 0)
+                row.setSpacing(6)
+
+                chk = QCheckBox(tool.name)
+                chk.setChecked(tool.name in b.enabled_tools)
+                chk.setStyleSheet("color: #ddddee; font-size: 9pt; background: transparent;")
+                row.addWidget(chk)
+                row.addStretch()
+
+                perm_box = QComboBox()
+                perm_box.setFixedWidth(110)
+                for label, _ in _PERM_LABELS:
+                    perm_box.addItem(label)
+                # Set current index based on tool's override
+                current_override = tool.permission_override
+                current_idx = 0
+                for idx, (_, lvl) in enumerate(_PERM_LABELS):
+                    if lvl == current_override:
+                        current_idx = idx
+                        break
+                perm_box.setCurrentIndex(current_idx)
+                perm_box.setStyleSheet(self._input_style())
+                perm_box.setEnabled(tool.name in b.enabled_tools)
+                row.addWidget(perm_box)
+
+                def _make_handlers(t, cb, pb, labels):
+                    def on_check(checked, _t=t, _cb=cb, _pb=pb):
+                        if checked:
+                            if _t.name not in b.enabled_tools:
+                                b.enabled_tools.append(_t.name)
+                        else:
+                            b.enabled_tools = [x for x in b.enabled_tools if x != _t.name]
+                        _pb.setEnabled(checked)
+
+                    def on_perm(idx, _t=t, _labels=labels):
+                        _t.permission_override = _labels[idx][1]
+
+                    return on_check, on_perm
+
+                on_check, on_perm = _make_handlers(tool, chk, perm_box, _PERM_LABELS)
+                chk.toggled.connect(on_check)
+                perm_box.currentIndexChanged.connect(on_perm)
+
+                vbox.addWidget(row_w)
+
+            scroll.setWidget(container)
+            self._inner_layout.addWidget(scroll)
+
+        # ── Max iterations ────────────────────────────────────────────
+        iter_form = QFormLayout()
+        iter_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        iter_form.setSpacing(6)
+
+        iter_spin = QSpinBox()
+        iter_spin.setRange(1, 100)
+        iter_spin.setValue(b.tool_max_iterations)
+        iter_spin.setSuffix(" rounds")
+        iter_spin.setToolTip("Maximum tool-call rounds before raising an error")
+        iter_spin.setStyleSheet(self._input_style())
+        iter_spin.valueChanged.connect(lambda v: setattr(b, "tool_max_iterations", v))
+        iter_form.addRow(self._label("Max Iterations"), iter_spin)
+
+        self._inner_layout.addLayout(iter_form)
 
     def _user_input_fields(self, b, form: QFormLayout) -> None:
         ut_label = self._label("User Text")
