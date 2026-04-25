@@ -273,6 +273,31 @@ class BlockItem(QGraphicsItem):
             if ni:
                 ni.setPos(BLOCK_WIDTH, NODE_MARGIN_TOP + i * NODE_SPACING)
 
+    def add_node_item(self, node) -> "NodeItem":
+        """Add a single NodeItem for a newly added node without touching existing items."""
+        is_input = node.kind == "input"
+        nodes = self._block.input_nodes if is_input else self._block.output_nodes
+        idx = next(i for i, n in enumerate(nodes) if n.node_id == node.node_id)
+        x = 0 if is_input else BLOCK_WIDTH
+        self.prepareGeometryChange()
+        ni = NodeItem(node, parent=self)
+        ni.setPos(x, NODE_MARGIN_TOP + idx * NODE_SPACING)
+        self._node_items[node.node_id] = ni
+        self.update()
+        return ni
+
+    def remove_node_item(self, node_id: str) -> None:
+        """Remove a single NodeItem for a deleted node without touching existing items."""
+        ni = self._node_items.pop(node_id, None)
+        if ni:
+            scene = ni.scene()
+            if scene:
+                scene.removeItem(ni)
+            else:
+                ni.setParentItem(None)
+        self.prepareGeometryChange()
+        self.update()
+
     # ------------------------------------------------------------------
     # Drag — notify pipes to redraw
     # ------------------------------------------------------------------

@@ -225,6 +225,16 @@ class CanvasScene(QGraphicsScene):
                 if p_item:
                     p_item.update_path()
 
+    def remove_pipes_for_node(self, block_id: str, node_id: str) -> None:
+        """Remove all pipes whose source or target is the given node."""
+        to_remove = [
+            pid for pid, p in self.pipeline.pipes.items()
+            if (p.source_block_id == block_id and p.source_node_id == node_id)
+            or (p.target_block_id == block_id and p.target_node_id == node_id)
+        ]
+        for pid in to_remove:
+            self.remove_pipe(pid)
+
     # ------------------------------------------------------------------
     # Delete / select all
     # ------------------------------------------------------------------
