@@ -1,11 +1,11 @@
 """
 data/pipeline_store.py — Save and load pipelines as JSON files.
 
-Each pipeline is stored as a single JSON file:
-    data/pipelines/<pipeline_name>.json
+Each pipeline is stored as a single JSON file named after its save name:
+    data/pipelines/save_<name>.json
 
-The store also maintains a simple index file (index.json) that lists
-all known pipelines so the UI can populate a "load" menu without
+The store also maintains a simple index file (index.json) that maps
+pipeline_id -> name so the UI can populate a "load" menu without
 reading every file.
 """
 
@@ -29,8 +29,8 @@ def _safe_filename(name: str) -> str:
     return re.sub(r"[^\w\-]", "_", name).strip("_") or "pipeline"
 
 
-def _pipeline_path(pipeline_id: str) -> str:
-    return os.path.join(PIPELINES_DIR, f"{pipeline_id}.json")
+def _pipeline_path(name: str) -> str:
+    return os.path.join(PIPELINES_DIR, f"save_{_safe_filename(name)}.json")
 
 
 # ---------------------------------------------------------------------------
@@ -58,15 +58,23 @@ def _save_index(index: dict[str, str]) -> None:
 def save(pipeline: Pipeline) -> str:
     """
     Persist a pipeline to disk. Returns the file path written.
-    Creates or overwrites the file for this pipeline_id.
+    File is named save_<safename>.json based on the pipeline name.
+    If the pipeline was previously saved under a different name, the old file is removed.
     """
     _ensure_dir()
-    path = _pipeline_path(pipeline.pipeline_id)
+
+    # If this pipeline existed under a different name, remove the old file.
+    index = _load_index()
+    old_name = index.get(pipeline.pipeline_id)
+    if old_name and _safe_filename(old_name) != _safe_filename(pipeline.name):
+        old_path = _pipeline_path(old_name)
+        if os.path.exists(old_path):
+            os.remove(old_path)
+
+    path = _pipeline_path(pipeline.name)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(pipeline.to_dict(), f, indent=2)
 
-    # Update index
-    index = _load_index()
     index[pipeline.pipeline_id] = pipeline.name
     _save_index(index)
 
@@ -75,9 +83,13 @@ def save(pipeline: Pipeline) -> str:
 
 def load(pipeline_id: str) -> Pipeline:
     """Load a pipeline from disk by its pipeline_id. Raises FileNotFoundError if missing."""
-    path = _pipeline_path(pipeline_id)
+    index = _load_index()
+    name = index.get(pipeline_id)
+    if name is None:
+        raise FileNotFoundError(f"No pipeline found for id: {pipeline_id}")
+    path = _pipeline_path(name)
     if not os.path.exists(path):
-        raise FileNotFoundError(f"No pipeline file found for id: {pipeline_id}")
+        raise FileNotFoundError(f"No pipeline file found at: {path}")
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     return Pipeline.from_dict(data)
@@ -85,10 +97,12 @@ def load(pipeline_id: str) -> Pipeline:
 
 def delete(pipeline_id: str) -> None:
     """Delete a pipeline file and remove it from the index."""
-    path = _pipeline_path(pipeline_id)
-    if os.path.exists(path):
-        os.remove(path)
     index = _load_index()
+    name = index.get(pipeline_id)
+    if name:
+        path = _pipeline_path(name)
+        if os.path.exists(path):
+            os.remove(path)
     index.pop(pipeline_id, None)
     _save_index(index)
 
@@ -107,4 +121,8 @@ def list_pipelines() -> list[dict[str, str]]:
 
 def exists(pipeline_id: str) -> bool:
     """Return True if a pipeline file exists for this id."""
-    return os.path.exists(_pipeline_path(pipeline_id))
+    index = _load_index()
+    name = index.get(pipeline_id)
+    if name is None:
+        return False
+    return os.path.exists(_pipeline_path(name))

@@ -212,7 +212,7 @@ class MainWindow(QMainWindow):
                 self, "Load Pipeline", "No saved pipelines found."
             )
             return
-        names = [f"{p['name']}  [{p['pipeline_id'][:8]}]" for p in pipelines]
+        names = [p["name"] for p in pipelines]
         choice, ok = QInputDialog.getItem(
             self, "Load Pipeline", "Select a pipeline:", names, 0, False
         )
