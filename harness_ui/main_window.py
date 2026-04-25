@@ -402,6 +402,7 @@ class MainWindow(QMainWindow):
         self._run_thread.input_required.connect(self._on_input_required)
         self._run_thread.pause_required.connect(self._on_pipeline_paused)
         self._run_thread.step_paused.connect(self._on_step_paused)
+        self._run_thread.permission_required.connect(self._on_permission_required)
 
         if step_mode:
             self._run_thread.pause()
@@ -485,6 +486,16 @@ class MainWindow(QMainWindow):
         text = dlg.text
         if self._run_thread:
             self._run_thread.provide_input(text)
+
+    def _on_permission_required(
+        self, block_id: str, tool_name: str, description: str, details: str
+    ) -> None:
+        """Show an allow/deny dialog when a tool needs user approval at runtime."""
+        from harness_ui.panels.permission_dialog import PermissionDialog
+        dlg = PermissionDialog(tool_name, description, details, parent=self)
+        dlg.exec()
+        if self._run_thread:
+            self._run_thread.grant_permission(dlg.allowed)
 
     # ------------------------------------------------------------------
     # Resume helpers
