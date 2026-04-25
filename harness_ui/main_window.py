@@ -114,6 +114,7 @@ class MainWindow(QMainWindow):
 
         # ── Signals ───────────────────────────────────────────────────
         self.scene.selectionChanged.connect(self._on_selection_changed)
+        self.scene.display_block_selected.connect(self._on_display_block_selected)
         self.task_panel.run_btn.clicked.connect(self._on_play_requested)
         self.task_panel.stop_btn.clicked.connect(self._on_stop_requested)
         self.task_panel.pause_btn.clicked.connect(self._on_pause_requested)
@@ -188,7 +189,7 @@ class MainWindow(QMainWindow):
         self._update_title()
         self.display_panel.clear()
         self.statusBar().showMessage(
-            f"New pipeline '{self._pipeline.name}' created."
+            f"New pipeline '{self._pipeline.name}' created.",
         )
 
     def save_pipeline(self) -> None:
@@ -289,9 +290,24 @@ class MainWindow(QMainWindow):
         if selected:
             self.block_editor.load_block(selected[0].block, self.scene)
             self._left_stack.setCurrentIndex(1)
+            # Clear history view when switching away from a Display Block
+            if selected[0].block.BLOCK_TYPE != "display":
+                self.display_panel.clear_history_display()
         else:
             self.block_editor.clear()
             self._left_stack.setCurrentIndex(0)
+            self.display_panel.clear_history_display()
+
+    def _on_display_block_selected(self, block_id: str, block) -> None:
+        """Show accumulated history when a Display Block is selected on canvas."""
+        from harness_core.blocks.display_block import DisplayBlock
+        if not isinstance(block, DisplayBlock):
+            return
+        self.display_panel.load_block_history(block, block.show_full_json)
+        self.statusBar().showMessage(
+            f"Showing history for Display Block '{block.name}'  "
+            f"({block.get_history_size()} batch{'es' if block.get_history_size() != 1 else ''})"
+        )
 
     # ------------------------------------------------------------------
     # Play / Pause / Step / Stop controls

@@ -14,7 +14,7 @@ Pipe-drawing state machine
 from __future__ import annotations
 import uuid
 from PyQt6.QtWidgets import QGraphicsScene, QGraphicsItem
-from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtCore import QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 
 from harness_core.pipeline import Pipeline
@@ -39,7 +39,15 @@ class CanvasScene(QGraphicsScene):
     _drawing        : True while a pipe is being drawn
     _ghost_pipe     : temporary PipeItem following the mouse
     _draw_source    : NodeItem where drawing started
+
+    Signals
+    -------
+    display_block_selected(block_id, block)
+        Emitted when a Display Block is selected on the canvas.
+        Carries the block_id string and the DisplayBlock object.
     """
+
+    display_block_selected = pyqtSignal(str, object)
 
     def __init__(self, pipeline: Pipeline | None = None, parent=None):
         super().__init__(parent)
@@ -53,6 +61,20 @@ class CanvasScene(QGraphicsScene):
 
         self.setBackgroundBrush(QColor("#1a1a2e"))
         self.setSceneRect(-4000, -4000, 8000, 8000)
+
+        self.selectionChanged.connect(self._on_selection_changed_internal)
+
+    # ------------------------------------------------------------------
+    # Internal selection handler
+    # ------------------------------------------------------------------
+
+    def _on_selection_changed_internal(self) -> None:
+        """Emit display_block_selected when a Display Block is selected."""
+        selected = [i for i in self.selectedItems() if isinstance(i, BlockItem)]
+        for item in selected:
+            if item.block.BLOCK_TYPE == "display":
+                self.display_block_selected.emit(item.block_id, item.block)
+                return
 
     # ------------------------------------------------------------------
     # Block management (raw — no command stack)
