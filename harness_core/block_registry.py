@@ -28,6 +28,7 @@ from harness_core.blocks.start_block import StartBlock
 from harness_core.blocks.pause_block import PauseBlock
 from harness_core.blocks.stop_block import StopBlock
 from harness_core.blocks.loop_controller_block import LoopControllerBlock
+from harness_core.blocks.decider_block import DeciderBlock
 
 # Registry dict: type_string -> class
 _REGISTRY: dict[str, Type[BaseBlock]] = {}
@@ -71,3 +72,4 @@ register(StartBlock)
 register(PauseBlock)
 register(StopBlock)
 register(LoopControllerBlock)
+register(DeciderBlock)
