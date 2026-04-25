@@ -30,12 +30,30 @@ class BaseTool(ABC):
     description        : plain-English description passed to the LLM
     parameters_schema  : dict mapping param name -> JSON Schema property dict
     default_permission : PermissionLevel applied unless overridden per-agent
+
+    Instance attributes
+    --------------------
+    permission_override : set by AgentBlock to apply a per-agent permission
+                          level for this tool; None means use default_permission
+    effective_permission: property — the resolved permission level to enforce
     """
 
     name: str = ""
     description: str = ""
     parameters_schema: dict = {}
     default_permission: PermissionLevel = PermissionLevel.ASK_EACH_TIME
+
+    def __init__(self) -> None:
+        # Per-instance override; None means fall back to default_permission.
+        # Set by AgentBlock when the user has configured a tool-specific level.
+        self.permission_override: PermissionLevel | None = None
+
+    @property
+    def effective_permission(self) -> PermissionLevel:
+        """Return the override if set, otherwise the class-level default."""
+        if self.permission_override is not None:
+            return self.permission_override
+        return self.default_permission
 
     @abstractmethod
     def run(self, args: dict) -> ToolResult:
