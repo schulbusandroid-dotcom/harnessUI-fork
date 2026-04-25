@@ -337,6 +337,48 @@ class BlockEditorPanel(QWidget):
         chk.toggled.connect(lambda v: setattr(b, "show_full_json", v))
         form.addRow(self._label("Output"), chk)
 
+        persist_chk = QCheckBox("Record history")
+        persist_chk.setChecked(b.persist_history)
+        persist_chk.setStyleSheet("color: #ddddee; font-size: 9pt;")
+        persist_chk.setToolTip("Accumulate received batches for history browsing")
+        persist_chk.toggled.connect(lambda v: setattr(b, "persist_history", v))
+        form.addRow(self._label("History"), persist_chk)
+
+        size_spin = QSpinBox()
+        size_spin.setRange(1, 500)
+        size_spin.setValue(b.max_history_size)
+        size_spin.setSuffix(" batches")
+        size_spin.setToolTip("Maximum number of batches to retain (oldest removed first)")
+        size_spin.setStyleSheet(self._input_style())
+        size_spin.valueChanged.connect(lambda v: b.set_max_history_size(v))
+        form.addRow(self._label("Max Size"), size_spin)
+
+        # History count + clear button on the same row
+        count_row = QHBoxLayout()
+        self._history_count_lbl = QLabel(f"{b.get_history_size()} recorded")
+        self._history_count_lbl.setStyleSheet("color: #666677; font-size: 8pt;")
+        count_row.addWidget(self._history_count_lbl)
+        count_row.addStretch()
+
+        clear_btn = QPushButton("Clear")
+        clear_btn.setFixedSize(52, 22)
+        clear_btn.setStyleSheet("""
+            QPushButton {
+                background: #2a2a3e; color: #ccccdd;
+                border: 1px solid #44445a; border-radius: 3px;
+                font-size: 8pt;
+            }
+            QPushButton:hover { background: #33334e; }
+        """)
+
+        def _clear_history():
+            b.clear_message_history()
+            self._history_count_lbl.setText("0 recorded")
+
+        clear_btn.clicked.connect(_clear_history)
+        count_row.addWidget(clear_btn)
+        form.addRow(self._label("Batches"), count_row)
+
     def _combine_fields(self, b) -> None:
         self._node_count_widget(
             label="Input nodes",
