@@ -36,14 +36,14 @@ from PyQt6.QtGui import (
 from harness_core.blocks.base_block import BaseBlock
 from .node_item import NodeItem
 
-# ── Sizing ────────────────────────────────────────────────────────────────────
+# ── Sizing ────────────────────────────────────────────────────────────────
 BLOCK_WIDTH      = 180
 BLOCK_MIN_HEIGHT = 80
 TITLE_HEIGHT     = 28
 NODE_SPACING     = 22    # vertical gap between node dots
 NODE_MARGIN_TOP  = TITLE_HEIGHT + 14
 
-# ── Colours ───────────────────────────────────────────────────────────────────
+# ── Colours ───────────────────────────────────────────────────────────────
 ACCENT: dict[str, str] = {
     "user_input":      "#9b59b6",
     "agent":           "#2980b9",
@@ -77,6 +77,9 @@ class BlockItem(QGraphicsItem):
 
     Owns child NodeItems that are repositioned whenever the block
     dimensions change (e.g. when node count changes).
+    
+    JITTER BUG FIX: Store and sync block position immediately during drag
+    to prevent stale node coordinates from being used when pipes redraw.
     """
 
     def __init__(self, block: BaseBlock, parent=None):
@@ -85,6 +88,7 @@ class BlockItem(QGraphicsItem):
         self._status = "pending"
         self._loop_badge: str = ""   # e.g. "3 / 10" shown on LoopControllerBlock
         self._node_items: dict[str, NodeItem] = {}   # node_id -> NodeItem
+        self._last_synced_pos = QPointF(block.canvas_x, block.canvas_y)
 
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
@@ -275,6 +279,18 @@ class BlockItem(QGraphicsItem):
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            # JITTER FIX: Immediately sync position to avoid stale node coordinates.
+            # Without this, rapid drag events leave block.canvas_x/y out of sync.
+            # When pipes call node.center_scene_pos(), they use stale offsets,
+            # causing visual jitter and "stuck" mouse click positions.
+            # By updating here during drag, we ensure pipes always draw from
+            # the current block position.
+            pos = self.pos()
+            if pos != self._last_synced_pos:
+                self._last_synced_pos = pos
+                self._block.canvas_x = pos.x()
+                self._block.canvas_y = pos.y()
+            
             # Tell all pipes whose endpoint is this block to redraw
             scene = self.scene()
             if scene is not None:
@@ -283,7 +299,8 @@ class BlockItem(QGraphicsItem):
 
     def mouseReleaseEvent(self, event) -> None:
         super().mouseReleaseEvent(event)
-        # Persist final position back to core block
+        # Persist final position back to core block (redundant but defensive)
         pos = self.pos()
         self._block.canvas_x = pos.x()
         self._block.canvas_y = pos.y()
+        self._last_synced_pos = pos
