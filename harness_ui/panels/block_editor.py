@@ -386,31 +386,40 @@ class BlockEditorPanel(QWidget):
         self._inner_layout.addLayout(row)
 
     def _splitter_add(self, b) -> None:
-        b.add_output()
-        self._refresh_block_item(b)
+        new_node = b.add_output()
+        if self._scene:
+            item = self._scene._block_items.get(b.block_id)
+            if item:
+                item.add_node_item(new_node)
 
     def _splitter_remove(self, b) -> None:
         if len(b.output_nodes) > 1:
             last_id = b.output_nodes[-1].node_id
+            item = None
+            if self._scene:
+                self._scene.remove_pipes_for_node(b.block_id, last_id)
+                item = self._scene._block_items.get(b.block_id)
             b.remove_output(last_id)
-            self._refresh_block_item(b)
+            if item:
+                item.remove_node_item(last_id)
 
     def _combine_add(self, b) -> None:
-        b.add_input()
-        self._refresh_block_item(b)
+        new_node = b.add_input()
+        if self._scene:
+            item = self._scene._block_items.get(b.block_id)
+            if item:
+                item.add_node_item(new_node)
 
     def _combine_remove(self, b) -> None:
         if len(b.input_nodes) > 1:
             last_id = b.input_nodes[-1].node_id
+            item = None
+            if self._scene:
+                self._scene.remove_pipes_for_node(b.block_id, last_id)
+                item = self._scene._block_items.get(b.block_id)
             b.remove_input(last_id)
-            self._refresh_block_item(b)
-
-    def _refresh_block_item(self, b) -> None:
-        """Tell the canvas scene to rebuild nodes on the visual block item."""
-        if self._scene:
-            item = self._scene._block_items.get(b.block_id)
             if item:
-                item.rebuild_nodes()
+                item.remove_node_item(last_id)
 
     # ------------------------------------------------------------------
     # Helpers
