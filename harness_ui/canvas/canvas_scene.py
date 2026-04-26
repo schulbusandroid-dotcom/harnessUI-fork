@@ -281,12 +281,27 @@ class CanvasScene(QGraphicsScene):
 
     def load_pipeline(self, pipeline: Pipeline) -> None:
         """Clear scene and rebuild from pipeline. Applies auto-layout if needed."""
-        self.clear()
-        self._block_items.clear()
+        # Remove pipes before blocks: PipeItems hold Python references to NodeItem
+        # objects that are children of BlockItems. Using explicit removeItem() ensures
+        # PyQt6/SIP transfers C++ ownership back to Python for each item individually,
+        # so the wrappers are properly invalidated before the C++ objects are deleted.
+        # QGraphicsScene.clear() bulk-deletes C++ objects without this per-item
+        # ownership handoff, which can leave NodeItem Python wrappers pointing at freed
+        # C++ memory — causing a silent segfault on the next delete operation.
+        for p_item in list(self._pipe_items.values()):
+            self.removeItem(p_item)
         self._pipe_items.clear()
-        self._drawing = False
-        self._ghost_pipe = None
+
+        for b_item in list(self._block_items.values()):
+            self.removeItem(b_item)
+        self._block_items.clear()
+
+        if self._ghost_pipe:
+            if self._ghost_pipe.scene():
+                self.removeItem(self._ghost_pipe)
+            self._ghost_pipe = None
         self._draw_source = None
+        self._drawing = False
         self.pipeline = pipeline
 
         # Auto-layout any blocks that have no saved position
