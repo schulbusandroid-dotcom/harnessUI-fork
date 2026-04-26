@@ -36,10 +36,10 @@ def _render_messages(messages: list[Message], show_full_json: bool) -> str:
     if show_full_json:
         return json.dumps([m.to_dict() for m in messages], indent=2)
     target = next(
-        (m for m in reversed(messages) if m.role == "assistant"),
+        (m for m in reversed(messages) if m.role == "assistant" and m.content),
         messages[-1],
     )
-    return target.content
+    return target.content or "(no text content — enable Show Full JSON to inspect)"
 
 
 class DisplayPanel(QWidget):
@@ -199,7 +199,9 @@ class DisplayPanel(QWidget):
         self._rebuild_history_list()
 
         if self._history_batches:
-            self._history_list.setCurrentRow(len(self._history_batches) - 1)
+            last = len(self._history_batches) - 1
+            self._history_list.setCurrentRow(last)
+            self.load_history_batch(last)
         else:
             self._history_text.setPlainText("(no history recorded for this block)")
 
@@ -252,6 +254,9 @@ class DisplayPanel(QWidget):
         for i, (ts, msgs) in enumerate(self._history_batches):
             self._history_list.addItem(self._make_list_item(i, ts, msgs))
         self._history_list.blockSignals(False)
+        # Explicitly deselect so the next setCurrentRow always transitions from -1
+        # and reliably emits currentRowChanged regardless of Qt's internal state.
+        self._history_list.setCurrentRow(-1)
         self._history_text.setPlainText("")
 
     def _make_list_item(
