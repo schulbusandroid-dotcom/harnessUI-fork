@@ -184,11 +184,13 @@ class PipelineRunner:
                     failed_blocks.add(block_id)
                     continue
 
+                count_before = block.execution_count
                 success = self._run_block_with_retries(block)
 
                 if success:
                     self._distribute_outputs(block)
-                    self._maybe_fire_display(block)
+                    if block.execution_count > count_before:
+                        self._maybe_fire_display(block)
                 else:
                     failed_blocks.add(block_id)
                     if self.stop_on_failure:
@@ -300,13 +302,15 @@ class PipelineRunner:
                     failed_blocks.add(block_id)
                     return False
 
+                count_before = block.execution_count
                 success = self._run_block_with_retries(block)
                 if not success:
                     failed_blocks.add(block_id)
                     return False
 
                 self._distribute_outputs(block)
-                self._maybe_fire_display(block)
+                if block.execution_count > count_before:
+                    self._maybe_fire_display(block)
 
                 # After LoopControllerBlock runs, check whether it chose to exit.
                 # Inspect _last_output directly — works even when no pipe is
