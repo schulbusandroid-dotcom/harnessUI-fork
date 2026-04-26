@@ -420,8 +420,13 @@ class PipelineRunner:
         # Dead-branch skip: if every incoming pipe is empty the block sits on
         # the unchosen side of a DeciderBlock (or a cascaded empty path).
         # Produce empty outputs and mark done without calling block.run().
+        # UserInputBlock is exempt: it always injects user text regardless of
+        # whether its optional "messages in" trigger pipe carries messages
+        # (e.g. when a StartBlock — which emits [] by design — is upstream).
         incoming = self.pipeline.pipes_into(block.block_id)
-        if incoming and all(not p.messages for p in incoming):
+        if (incoming
+                and all(not p.messages for p in incoming)
+                and block.BLOCK_TYPE != "user_input"):
             block._last_output = {n.node_id: [] for n in block.output_nodes}
             self._set_status(block.block_id, "done")
             return True
