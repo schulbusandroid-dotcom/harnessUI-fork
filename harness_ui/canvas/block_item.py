@@ -302,20 +302,28 @@ class BlockItem(QGraphicsItem):
     # Drag — notify pipes to redraw
     # ------------------------------------------------------------------
 
+    def _canonical_pos(self) -> QPointF:
+        """Return pos() converted to canonical (unzoomed) coordinates."""
+        pos = self.pos()
+        scene = self.scene()
+        if scene is not None:
+            views = scene.views()
+            if views and hasattr(views[0], 'scene_pos_to_canonical'):
+                return views[0].scene_pos_to_canonical(pos)
+        return pos
+
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
-            # JITTER FIX: Immediately sync position to avoid stale node coordinates.
-            # Without this, rapid drag events leave block.canvas_x/y out of sync.
-            # When pipes call node.center_scene_pos(), they use stale offsets,
-            # causing visual jitter and "stuck" mouse click positions.
-            # By updating here during drag, we ensure pipes always draw from
-            # the current block position.
-            pos = self.pos()
-            if pos != self._last_synced_pos:
-                self._last_synced_pos = pos
-                self._block.canvas_x = pos.x()
-                self._block.canvas_y = pos.y()
-            
+            # Sync canonical (zoom-inverted) position so canvas_x/y always holds
+            # unzoomed coordinates. Without zoom inversion, dragging at non-100%
+            # zoom stores scaled scene coords, causing pipes to redraw from wrong
+            # endpoints and blocks to jump on the next drag.
+            canonical = self._canonical_pos()
+            if canonical != self._last_synced_pos:
+                self._last_synced_pos = canonical
+                self._block.canvas_x = canonical.x()
+                self._block.canvas_y = canonical.y()
+
             # Tell all pipes whose endpoint is this block to redraw
             scene = self.scene()
             if scene is not None:
@@ -324,8 +332,8 @@ class BlockItem(QGraphicsItem):
 
     def mouseReleaseEvent(self, event) -> None:
         super().mouseReleaseEvent(event)
-        # Persist final position back to core block (redundant but defensive)
-        pos = self.pos()
-        self._block.canvas_x = pos.x()
-        self._block.canvas_y = pos.y()
-        self._last_synced_pos = pos
+        # Persist final canonical position back to core block.
+        canonical = self._canonical_pos()
+        self._block.canvas_x = canonical.x()
+        self._block.canvas_y = canonical.y()
+        self._last_synced_pos = canonical

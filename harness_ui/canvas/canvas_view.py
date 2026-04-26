@@ -55,6 +55,14 @@ class CanvasView(QGraphicsView):
         self.resetTransform()
         self._zoom = 1.0
 
+    def scene_pos_to_canonical(self, scene_pos: QPointF) -> QPointF:
+        """Convert scene coordinates to canonical (unzoomed) coordinates."""
+        return QPointF(scene_pos.x() / self._zoom, scene_pos.y() / self._zoom)
+
+    def canonical_pos_to_scene(self, canonical_pos: QPointF) -> QPointF:
+        """Convert canonical coordinates to scene coordinates."""
+        return QPointF(canonical_pos.x() * self._zoom, canonical_pos.y() * self._zoom)
+
     def wheelEvent(self, event: QWheelEvent) -> None:
         d = event.angleDelta().y()
         if d > 0:   self.zoom_in()
